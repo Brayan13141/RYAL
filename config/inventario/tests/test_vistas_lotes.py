@@ -59,6 +59,12 @@ class AltaManualTests(LotesVistaBase):
         self.assertContains(r, 'id="f-origen-ayuda"')
         self.assertContains(r, 'data-ayuda="')
 
+    def test_ayuda_explica_modelo_sin_esa_via(self):
+        r = self.client.get(reverse('inventario:alta_manual'))
+        self.assertContains(r, 'inv-ayuda-nuevo')
+        self.assertContains(r, '¿Y si el modelo todavía no existe en esa vía?')
+        self.assertContains(r, 'nunca lo calcula')
+
     def _linea(self, tipo_id, color_id=None):
         return [{'tipo_id': tipo_id, 'color_id': color_id or self.color.pk,
                  'cantidades': {'26': 1}, 'precio_proveedor': '300'}]

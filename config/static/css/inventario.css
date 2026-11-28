@@ -314,3 +314,6 @@
 .inv-ayuda-ej b { color: var(--inv-ink); }
 .inv-ayuda-notas { margin: 12px 0 0; padding-left: 18px; color: var(--inv-mute); }
 .inv-ayuda-notas b { color: var(--inv-ink); }
+.inv-ayuda-nuevo { margin-top: 10px; }
+.inv-ayuda-nuevo ul { margin: 6px 0 0; padding-left: 18px; }
+.inv-ayuda-nuevo li + li { margin-top: 4px; }

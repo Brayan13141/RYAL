@@ -23,8 +23,17 @@
         <div class="inv-ayuda-tit">Inventario inicial <span>usa el costo del tipo</span></div>
         <p>Para pares que ya tenías en la tienda antes de capturarlos aquí.</p>
         <p class="inv-ayuda-formula">Costo de cada par = costo del modelo en Modelos y vías</p>
-        <p class="inv-ayuda-ej">Ese costo <b>ya es el costo total</b>: no se pide proveedor ni flete, y no se le suma ni se le resta flete. Ej.: Timberland táctica N con costo $400 → cada par cuesta <b>$400</b>. Si el modelo aún no tiene esa vía, escribe el <b>costo por par</b> en la línea.</p>
+        <p class="inv-ayuda-ej">Ese costo <b>ya es el costo total</b>: no se pide proveedor ni flete, y no se le suma ni se le resta flete. Ej.: Timberland táctica N con costo $400 → cada par cuesta <b>$400</b>.</p>
       </div>
+    </div>
+    <div class="inv-ayuda-caso inv-ayuda-nuevo">
+      <div class="inv-ayuda-tit">¿Y si el modelo todavía no existe en esa vía? <span>ej.: Jordan 1 nacional cuando solo hay Jordan 1 aéreo</span></div>
+      <p>Al crear el lote, el sistema crea esa versión del modelo. Verás el aviso «Se creará…» en la línea. Su costo sale de:</p>
+      <ul>
+        <li><b>Llegada nueva:</b> el precio del proveedor que escribes + el flete.</li>
+        <li><b>Inventario inicial:</b> aparece el campo <b>Costo por par</b> y es obligatorio. Escribe lo que de verdad cuesta cada par (ej. $400): ese costo queda en la versión nueva y en cada par.</li>
+      </ul>
+      <p class="inv-ayuda-ej">En inventario inicial el costo siempre es el que ya está en Tipos o el que tú escribes: el sistema nunca lo calcula.</p>
     </div>
     <ul class="inv-ayuda-notas">
       <li><b>El costo se graba en cada par al crear el lote.</b> Si después cambias el costo del modelo, los pares ya creados no cambian solos (sus ventas toman el costo del par): al guardar el modelo, el sistema te ofrece actualizar los que aún no se venden.</li>
