@@ -1336,6 +1336,10 @@
               <span class="nav-label">Conteos</span>
             </a>
             <div class="p-nav-subhead">Configuración</div>
+            <a href="{% url 'inventario:fotos' %}" title="Fotos" class="nav-child{% if inv_ns == 'inventario' %}{% if inv_u == 'fotos' %} on{% endif %}{% endif %}">
+              <i class="bi bi-images"></i>
+              <span class="nav-label">Fotos</span>
+            </a>
             <a href="{% url 'inventario:catalogos' %}" title="Catálogos" class="nav-child{% if inv_ns == 'inventario' %}{% if inv_u == 'catalogos' %} on{% endif %}{% endif %}">
               <i class="bi bi-palette"></i>
               <span class="nav-label">Catálogos</span>

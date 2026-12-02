@@ -8,6 +8,7 @@ urlpatterns = [
     path('', stock.stock, name='stock'),
     path('tipos/convertir/', tipos.tipos_convertir, name='tipos_convertir'),
     path('catalogos/', catalogos.catalogos, name='catalogos'),
+    path('fotos/', fotos.fotos, name='fotos'),
     path('fotos/<int:pk>/subir/', fotos.foto_subir, name='foto_subir'),
     path('fotos/<int:pk>/quitar/', fotos.foto_quitar, name='foto_quitar'),
     path('alta/', lotes.alta_manual, name='alta_manual'),

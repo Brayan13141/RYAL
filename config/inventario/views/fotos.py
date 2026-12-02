@@ -1,11 +1,12 @@
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 
 from catalog.models import TipoArticulo
 from inventario.models import Color
-from inventario.services.fotos import ERROR, poner_foto, quitar_foto, reducir_foto, resumen_fotos
+from inventario.services.fotos import (
+    ERROR, modelos_inventario, poner_foto, quitar_foto, reducir_foto, resumen_fotos)
 
 
 def _error(texto):
@@ -58,3 +59,19 @@ def foto_quitar(request, pk):
     except ValueError as e:
         return _error(str(e))
     return _respuesta(tipo.pk, None)
+
+
+@staff_member_required
+def fotos(request):
+    filas = []
+    for tipo in modelos_inventario():
+        por_color = {fc.color_id: fc for fc in tipo.fotos_color.all()}
+        colores = [{'color': c, 'url': por_color[c.pk].imagen.url if c.pk in por_color else None}
+                   for c in tipo.colores.all()]
+        filas.append({'tipo': tipo, 'r': resumen_fotos(tipo), 'colores': colores,
+                      'url': tipo.foto.url if tipo.foto else None})
+    return render(request, 'inventario/fotos.html', {
+        'filas': filas,
+        'total': len(filas),
+        'con_foto': sum(1 for f in filas if f['r']['tiene_foto']),
+    })
