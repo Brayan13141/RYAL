@@ -168,6 +168,22 @@ def _clean_name(raw) -> str:
     return name
 
 
+def _slug_categoria(nombre, api_id, prefijo='categoria', largo=50):
+    """Slug de una categoría del proveedor.
+
+    `slugify` descarta lo que no es ASCII: un nombre solo en chino ('大牌牛仔裤',
+    '百年灵') da ''. Con `slug` UNIQUE eso deja la categoría sin URL (tumbó
+    /sitemap.xml) y hace que la siguiente en chino caiga en la misma vía
+    `get_or_create(slug='')`. En ese caso el slug sale del id del proveedor,
+    que es estable entre corridas: el sync la vuelve a encontrar y no duplica.
+    """
+    slug = slugify(nombre)[:largo]
+    if slug:
+        return slug
+    sufijo = slugify(str(api_id))[-12:] or 'sin-id'
+    return f'{(prefijo or "categoria")[:largo - len(sufijo) - 1]}-{sufijo}'
+
+
 class Command(BaseCommand):
     help = 'Carga productos desde scraped_modaverse.json y scraped_yupoo.json'
 
@@ -275,7 +291,7 @@ class Command(BaseCommand):
             self.stdout.write('\n  Creando jerarquía de categorías...')
             for order_idx, cat_data in enumerate(categories_tree):
                 parent_name = cat_data.get('name_es') or cat_data.get('name_zh') or 'General'
-                parent_slug = slugify(parent_name)[:50]
+                parent_slug = _slug_categoria(parent_name, cat_data.get('id'))
                 pricing     = PARENT_PRICING.get(parent_slug, _DEFAULT_PRICING)
 
                 parent_obj, created = Category.objects.get_or_create(
@@ -296,7 +312,8 @@ class Command(BaseCommand):
                 for sub_data in cat_data.get('subcategories', []):
                     sub_name = sub_data.get('name_es') or sub_data.get('name_zh') or 'Sub'
                     # Asegurar slug único combinando padre + sub si hace falta
-                    sub_slug_base = slugify(sub_name)[:45]
+                    sub_slug_base = _slug_categoria(
+                        sub_name, sub_data.get('id'), parent_slug, largo=45)
                     sub_slug = sub_slug_base
                     # Si el slug ya existe y pertenece a otro padre, añadir sufijo
                     existing = Category.objects.filter(slug=sub_slug).exclude(parent=parent_obj).first()
@@ -527,7 +544,7 @@ class Command(BaseCommand):
 
         for cat_data in categories_tree:
             parent_name = cat_data.get('name_es') or 'Calzado'
-            parent_slug = slugify(parent_name)[:50]
+            parent_slug = _slug_categoria(parent_name, cat_data.get('id'))
             pricing     = PARENT_PRICING.get(parent_slug, _DEFAULT_PRICING)
 
             parent_obj, created = Category.objects.get_or_create(
@@ -546,7 +563,7 @@ class Command(BaseCommand):
 
             for sub in cat_data.get('subcategories', []):
                 sub_name = sub.get('name_es') or sub.get('name_zh') or 'Sub'
-                sub_slug = slugify(sub_name)[:50]
+                sub_slug = _slug_categoria(sub_name, sub.get('id'), parent_slug)
                 existing = Category.objects.filter(slug=sub_slug).exclude(parent=parent_obj).first()
                 if existing:
                     sub_slug = f'{sub_slug}-{parent_slug[:6]}'[:50]

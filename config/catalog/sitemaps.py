@@ -23,7 +23,10 @@ class CategorySitemap(Sitemap):
     priority = 0.6
 
     def items(self):
-        return Category.objects.filter(is_active=True).select_related('parent').order_by('display_order', 'name')
+        # Sin slug no hay URL que construir: una sola así tumbaba el sitemap entero.
+        return (Category.objects.filter(is_active=True)
+                .exclude(slug='').exclude(parent__slug='')
+                .select_related('parent').order_by('display_order', 'name'))
 
     def location(self, obj):
         if obj.parent is None:

@@ -2801,3 +2801,58 @@ class ListadosRenderizanProductosTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["sku"], "RYL-CAP-900")
         self.assertNotIn("variants", res.json())
+
+
+class CategoriaConNombreSinSlugTests(TestCase):
+    """Una subcategoría del proveedor sin nombre en español (solo chino) daba
+    `slugify(name) == ''`. La 985 '大牌牛仔裤' quedó con slug vacío y tumbó
+    /sitemap.xml (NoReverseMatch, 2026-12-01). Y con `slug` UNIQUE, la
+    siguiente en chino hacía `get_or_create(slug='')` y caía en la misma: las 7
+    marcas de reloj del JSON de diciembre se habrían fundido en una.
+    """
+
+    def _cargar(self, subs):
+        fake_data = {
+            'products': [{
+                'sku': 'PRREL1', 'name': 'Reloj', 'category_id': subs[0]['id'],
+                'category': subs[0]['name_es'], 'images': [], 'sizes': [], 'colors': [],
+                'url': f"https://www.modaverse.vip/#/product/{subs[0]['id']}?pid=PRREL1",
+            }],
+            'categories': [{'id': 'CAREL', 'name_es': 'reloj', 'subcategories': subs}],
+        }
+        with mock.patch.object(LoadCommand, '_read_modaverse_json', return_value=fake_data):
+            call_command('load_productos', '--category', 'reloj', '--no-images',
+                         stdout=StringIO())
+
+    SUBS = [
+        {'id': 'CA20261201094350000003', 'name_es': '百年灵', 'name_zh': '百年灵'},
+        {'id': 'CA20261201094350000004', 'name_es': '宝玑', 'name_zh': '宝玑'},
+    ]
+
+    def test_cada_subcategoria_en_chino_queda_separada_y_con_slug(self):
+        self._cargar(self.SUBS)
+        subs = Category.objects.filter(parent__slug='reloj').order_by('name')
+        self.assertEqual(sorted(s.name for s in subs), ['宝玑', '百年灵'])
+        self.assertTrue(all(s.slug for s in subs))
+        self.assertEqual(len({s.slug for s in subs}), 2)
+
+    def test_el_slug_es_estable_entre_corridas(self):
+        """El sync corre cada 2 días: si el slug cambiara, duplicaría la categoría."""
+        self._cargar(self.SUBS)
+        antes = Category.objects.count()
+        self._cargar(self.SUBS)
+        self.assertEqual(Category.objects.count(), antes)
+
+    def test_control_un_nombre_en_espanol_conserva_su_slug(self):
+        self._cargar([{'id': 'CAX', 'name_es': 'Tudor', 'name_zh': '帝舵'}])
+        self.assertTrue(Category.objects.filter(slug='tudor', parent__slug='reloj').exists())
+
+    def test_sitemap_no_se_cae_por_una_categoria_sin_slug(self):
+        padre = Category.objects.create(name='Chamarras', slug='chamarras', is_active=True)
+        Category.objects.create(name='大牌牛仔裤', slug='', parent=padre, is_active=True)
+        Category.objects.create(name='Bomber', slug='bomber', parent=padre, is_active=True)
+        res = self.client.get('/sitemap.xml')
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+        self.assertIn('/catalogo/chamarras/bomber/', html)
+        self.assertIn(reverse('catalog:category', args=['chamarras']), html)  # la raíz sigue
