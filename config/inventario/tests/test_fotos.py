@@ -42,14 +42,14 @@ class ReducirFotoTests(VentaBotBase):
     def test_reducir_foto_rechaza_no_imagen(self):
         with self.assertRaises(ValueError) as cm:
             reducir_foto(io.BytesIO(b'hola'))
-        self.assertIn('Sube una foto JPG o PNG', str(cm.exception))
+        self.assertIn('Sube una foto JPG, PNG o WEBP', str(cm.exception))
 
 
     def test_reducir_foto_rechaza_gif_y_bmp(self):
         for fmt in ('GIF', 'BMP'):
             with self.assertRaises(ValueError) as cm:
                 reducir_foto(_imagen((20, 20), fmt))
-            self.assertIn('Sube una foto JPG o PNG', str(cm.exception))
+            self.assertIn('Sube una foto JPG, PNG o WEBP', str(cm.exception))
 
     def test_reducir_foto_rechaza_mas_de_60_megapixeles_sin_cargar_pixeles(self):
         grande = Image.new('1', (8000, 8000))  # 64 MP, comprimido casi no pesa
@@ -59,7 +59,7 @@ class ReducirFotoTests(VentaBotBase):
         with mock.patch.object(Image.Image, 'load', side_effect=AssertionError('cargó píxeles')):
             with self.assertRaises(ValueError) as cm:
                 reducir_foto(buf)
-        self.assertIn('Sube una foto JPG o PNG', str(cm.exception))
+        self.assertIn('Sube una foto JPG, PNG o WEBP', str(cm.exception))
 
     def test_reducir_foto_jpeg_grande_usa_draft(self):
         r = reducir_foto(_imagen((3200, 2400), 'JPEG'))
@@ -124,7 +124,7 @@ class ReducirFotoEndurecidaTests(VentaBotBase):
                         side_effect=Image.DecompressionBombError('grande')):
             with self.assertRaises(ValueError) as cm:
                 reducir_foto(io.BytesIO(b'x'))
-        self.assertIn('Sube una foto JPG o PNG', str(cm.exception))
+        self.assertIn('Sube una foto JPG, PNG o WEBP', str(cm.exception))
 
     def test_png_transparente_se_compone_sobre_blanco(self):
         buf = io.BytesIO()

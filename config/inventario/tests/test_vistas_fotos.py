@@ -83,7 +83,7 @@ class FotosVistaTests(VentaBotBase):
         r = self.post(foto=_png(), **{
             f'foto_{self.negro.pk}': SimpleUploadedFile('x.jpg', b'hola')})
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, 'Sube una foto JPG o PNG')
+        self.assertContains(r, 'Sube una foto JPG, PNG o WEBP')
         self.base.refresh_from_db()
         self.assertFalse(self.base.foto)
         self.assertEqual(FotoColor.objects.get().imagen.name, antes)
