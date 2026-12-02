@@ -278,9 +278,32 @@ def _existe(campo):
     return bool(campo) and campo.storage.exists(campo.name)
 
 
+def portada(base, en_disco=True):
+    """(foto, color) que representa al modelo: su foto propia (color None); si no tiene, la del
+    primer color asignado con foto, en orden alfabético; si no, (None, None).
+
+    Usa .all() para aprovechar un prefetch de colores y fotos_color. en_disco=False no pregunta
+    al storage si el archivo existe (listas largas).
+    """
+    existe = _existe if en_disco else bool
+    if existe(base.foto):
+        return base.foto, None
+    fotos = {fc.color_id: fc.imagen for fc in base.fotos_color.all()}
+    for c in sorted(base.colores.all(), key=lambda c: c.nombre.lower()):
+        if c.pk in fotos and existe(fotos[c.pk]):
+            return fotos[c.pk], c
+    return None, None
+
+
 def foto_de(base, color=None):
-    """Foto del color si existe y el color sigue en el modelo; si no, la del modelo; si no, None."""
-    if color is not None and base.colores.filter(pk=color.pk).exists():
+    """Foto del color si existe y el color sigue en el modelo; si no, la del modelo.
+
+    Sin color, la portada del modelo (ver `portada`). Con color, un color sin foto nunca toma
+    la de otro color: enseñaría un color equivocado.
+    """
+    if color is None:
+        return portada(base)[0]
+    if base.colores.filter(pk=color.pk).exists():
         fc = base.fotos_color.filter(color=color).first()
         if fc and _existe(fc.imagen):
             return fc.imagen

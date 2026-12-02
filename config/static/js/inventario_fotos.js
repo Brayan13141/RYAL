@@ -51,9 +51,18 @@
     return 'Error ' + r.status;
   }
 
+  // La fila del modelo muestra su portada: su foto propia o, si no tiene, la del primer
+  // color con foto (el servidor la elige). La leyenda dice de qué color viene.
+  function estadoPrincipal(j) {
+    return { mini: j.portada_url || null,
+             leyenda: j.portada_color ? 'Usa la foto de ' + j.portada_color : '',
+             propia: !!j.foto_propia };
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { normalizar: normalizar, pasa: pasa, leerFiltro: leerFiltro,
-                       escribirFiltro: escribirFiltro, errorDeRespuesta: errorDeRespuesta };
+                       escribirFiltro: escribirFiltro, errorDeRespuesta: errorDeRespuesta,
+                       estadoPrincipal: estadoPrincipal };
     return;
   }
   if (typeof document === 'undefined') return;
@@ -105,7 +114,7 @@
     contador.textContent = con + ' de ' + contador.dataset.total + ' modelos con foto';
   }
 
-  function pintarBloque(bloque, url) {
+  function pintarBloque(bloque, url, propia) {
     var mini = bloque.querySelector('.js-mini');
     mini.textContent = '';
     if (url) {
@@ -116,12 +125,20 @@
     } else {
       mini.textContent = 'Sin foto';
     }
-    bloque.querySelector('.js-subir-texto').textContent = url ? 'Cambiar foto' : 'Subir foto';
-    bloque.querySelector('.js-quitar').hidden = !url;
+    var label = bloque.querySelector('.js-subir-label');
+    bloque.querySelector('.js-subir-texto').textContent =
+      propia ? 'Cambiar foto' : (label.dataset.subirTexto || 'Subir foto');
+    bloque.querySelector('.js-quitar').hidden = !propia;
   }
 
   function aplicarRespuesta(tb, bloque, j) {
-    pintarBloque(bloque, j.url);
+    if (bloque.dataset.color) pintarBloque(bloque, j.url, !!j.url);
+    var principal = tb.querySelector('.js-foto-bloque:not([data-color])');
+    var e = estadoPrincipal(j);
+    pintarBloque(principal, e.mini, e.propia);
+    var leyenda = tb.querySelector('.js-portada');
+    leyenda.textContent = e.leyenda;
+    leyenda.hidden = !e.leyenda;
     tb.dataset.tieneFoto = j.tiene_foto ? '1' : '0';
     tb.dataset.faltan = j.faltan_colores ? '1' : '0';
     var conteo = tb.querySelector('.js-conteo');

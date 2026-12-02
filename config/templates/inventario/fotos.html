@@ -11,6 +11,16 @@
   </div>
 </div>
 
+<details class="inv-ayuda mb-3">
+  <summary><i class="bi bi-question-circle"></i> ¿Qué foto se muestra y por qué?</summary>
+  <div class="inv-ayuda-body"><ul class="mb-0 ps-3">
+    <li><strong>Cada modelo puede tener su foto propia y una foto por color.</strong> Las dos se suben aquí.</li>
+    <li><strong>En esta lista, en las tarjetas del Stock y en el PDF interno</strong> el modelo sale con su foto propia. Si no tiene, sale la del <strong>primer color con foto</strong> (en orden alfabético) y abajo del nombre dice «Usa la foto de …». Así un modelo no se queda en «Sin foto» solo porque subiste las fotos por color.</li>
+    <li><strong>En el PDF para clientes</strong> cada color sale con su propia foto. Si un color no tiene, sale la foto propia del modelo; un color <strong>nunca toma la de otro color</strong>, para no enseñar un color equivocado. Si tampoco hay foto del modelo, dice «Sin foto».</li>
+    <li><strong>Filtros:</strong> «Con foto» = el modelo tiene foto propia o de algún color. «Sin foto» = ninguna. «Faltan colores» = algún color del modelo todavía no tiene su foto.</li>
+  </ul></div>
+</details>
+
 {% if filas %}
 <div class="mb-3">
   <div class="inv-buscar">
@@ -42,11 +52,11 @@
     {% for f in filas %}
     <tbody class="js-foto-modelo" data-clase="{{ f.r.clase }}" data-nombre="{{ f.tipo.nombre }}" data-tiene-foto="{{ f.r.tiene_foto|yesno:'1,0' }}" data-faltan="{{ f.r.faltan_colores|yesno:'1,0' }}" data-subir="{% url 'inventario:foto_subir' f.tipo.pk %}" data-quitar="{% url 'inventario:foto_quitar' f.tipo.pk %}">
       <tr class="js-foto-bloque">
-        <td class="inv-fotos-mini">{% include "inventario/_foto_mini.html" with url=f.url %}</td>
-        <td><strong>{{ f.tipo.nombre }}</strong><div class="small inv-muted">{% if f.r.clase == 'gorras' %}Gorras{% else %}Tenis{% endif %}</div></td>
+        <td class="inv-fotos-mini">{% include "inventario/_foto_mini.html" with url=f.r.portada_url %}</td>
+        <td><strong>{{ f.tipo.nombre }}</strong><div class="small inv-muted">{% if f.r.clase == 'gorras' %}Gorras{% else %}Tenis{% endif %}</div><div class="small inv-fotos-portada js-portada"{% if not f.r.portada_color %} hidden{% endif %}>Usa la foto de {{ f.r.portada_color }}</div></td>
         <td class="small">{% if f.r.colores_total %}<span class="js-conteo">{{ f.r.colores_con_foto }}/{{ f.r.colores_total }} colores</span>{% else %}<a href="{% url 'inventario:catalogos' %}?tab=colores&amp;modelo={{ f.tipo.pk }}#colores-modelo" class="inv-muted">Sin colores</a>{% endif %}</td>
         <td class="inv-fotos-acciones">
-          {% include "inventario/_foto_acciones.html" with url=f.url %}
+          {% include "inventario/_foto_acciones.html" with url=f.url subir="Subir foto del modelo" %}
           {% if f.colores %}<button type="button" class="inv-btn-ghost btn-sm js-colores" aria-expanded="false"><i class="bi bi-palette"></i> Colores</button>{% endif %}
         </td>
       </tr>
@@ -78,5 +88,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/inventario_fotos.js' %}?v=20261202"></script>
+<script src="{% static 'js/inventario_fotos.js' %}?v=20261203"></script>
 {% endblock %}

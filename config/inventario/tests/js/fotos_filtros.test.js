@@ -60,3 +60,15 @@ test('leerFiltro valida y escribirFiltro omite los valores por defecto', () => {
   assert.deepEqual(f.leerFiltro(f.escribirFiltro(filtro({ estado: 'faltan', q: 'dior n' }))),
                    filtro({ estado: 'faltan', q: 'dior n' }));
 });
+
+test('estadoPrincipal: la miniatura del modelo es su portada y explica de qué color viene', () => {
+  assert.deepEqual(
+    f.estadoPrincipal({ portada_url: '/m/n.jpg', portada_color: 'negro', foto_propia: false }),
+    { mini: '/m/n.jpg', leyenda: 'Usa la foto de negro', propia: false });
+  assert.deepEqual(
+    f.estadoPrincipal({ portada_url: '/m/b.jpg', portada_color: null, foto_propia: true }),
+    { mini: '/m/b.jpg', leyenda: '', propia: true });
+  assert.deepEqual(
+    f.estadoPrincipal({ portada_url: null, portada_color: null, foto_propia: false }),
+    { mini: null, leyenda: '', propia: false });
+});

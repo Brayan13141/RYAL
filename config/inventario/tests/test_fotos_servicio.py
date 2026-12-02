@@ -149,3 +149,28 @@ class ServicioFotosTests(VentaBotBase):
         with self.assertNumQueries(0):
             for t in modelos:
                 resumen_fotos(t)
+
+    def test_resumen_con_solo_foto_de_color_cuenta_como_con_foto(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            poner_foto(self.base, self.negro, _foto())
+            poner_foto(self.base, self.marino, _foto())
+        r = resumen_fotos(modelos_inventario().get(pk=self.base.pk))
+        self.assertIs(r['tiene_foto'], True)
+        self.assertIs(r['foto_propia'], False)
+        self.assertEqual(r['portada_color'], 'marino')  # alfabético: marino < negro
+        self.assertTrue(r['portada_url'].endswith('.jpg'))
+
+    def test_resumen_foto_propia_no_trae_color(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            poner_foto(self.base, None, _foto())
+            poner_foto(self.base, self.negro, _foto())
+        r = resumen_fotos(modelos_inventario().get(pk=self.base.pk))
+        self.assertIs(r['foto_propia'], True)
+        self.assertIsNone(r['portada_color'])
+        self.base.refresh_from_db()
+        self.assertEqual(r['portada_url'], self.base.foto.url)
+
+    def test_resumen_sin_nada(self):
+        r = resumen_fotos(modelos_inventario().get(pk=self.base.pk))
+        self.assertEqual((r['tiene_foto'], r['foto_propia'], r['portada_url'], r['portada_color']),
+                         (False, False, None, None))

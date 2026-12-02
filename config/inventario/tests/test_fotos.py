@@ -111,6 +111,35 @@ class FotosModeloTests(VentaBotBase):
         self.base.colores.remove(self.negro)
         self.assertEqual(foto_de(self.base, self.negro).name, self.base.foto.name)
 
+    def test_portada_sin_foto_propia_usa_primer_color_alfabetico(self):
+        from inventario.models import portada
+        FotoColor.objects.create(tipo=self.base, color=self.negro, imagen=self.guardar('n.jpg'))
+        m = FotoColor.objects.create(tipo=self.base, color=self.marino, imagen=self.guardar('m.jpg'))
+        foto, color = portada(self.base)
+        self.assertEqual((foto.name, color), (m.imagen.name, self.marino))  # marino < negro
+        self.assertEqual(foto_de(self.base).name, m.imagen.name)
+
+    def test_portada_foto_propia_gana(self):
+        from inventario.models import portada
+        self.base.foto.save('base.jpg', self.guardar('base.jpg'))
+        FotoColor.objects.create(tipo=self.base, color=self.marino, imagen=self.guardar('m.jpg'))
+        foto, color = portada(self.base)
+        self.assertEqual((foto.name, color), (self.base.foto.name, None))
+
+    def test_portada_ignora_color_desmarcado_y_archivo_borrado(self):
+        from inventario.models import portada
+        FotoColor.objects.create(tipo=self.base, color=self.marino, imagen=self.guardar('m.jpg'))
+        n = FotoColor.objects.create(tipo=self.base, color=self.negro, imagen=self.guardar('n.jpg'))
+        self.base.colores.remove(self.marino)
+        self.assertEqual(portada(self.base), (n.imagen, self.negro))
+        default_storage.delete(n.imagen.name)
+        self.assertEqual(portada(self.base), (None, None))
+        self.assertEqual(portada(self.base, en_disco=False)[1], self.negro)
+
+    def test_color_sin_foto_no_toma_la_de_otro_color(self):
+        FotoColor.objects.create(tipo=self.base, color=self.negro, imagen=self.guardar('n.jpg'))
+        self.assertIsNone(foto_de(self.base, self.marino))
+
     def test_foto_de_archivo_borrado_es_none(self):
         self.base.foto.save('base.jpg', self.guardar('base.jpg'))
         default_storage.delete(self.base.foto.name)

@@ -75,7 +75,7 @@ class PantallaFotosTests(VentaBotBase):
 
     def test_script_con_version(self):
         r = self.client.get(self.url)
-        self.assertContains(r, 'js/inventario_fotos.js?v=20261202')
+        self.assertContains(r, 'js/inventario_fotos.js?v=20261203')
 
     def _consultas(self):
         with CaptureQueriesContext(connection) as ctx:
@@ -93,3 +93,18 @@ class PantallaFotosTests(VentaBotBase):
             t.colores.add(self.negro, self.marino)
             FotoColor.objects.create(tipo=t, color=self.negro, imagen='inventario/fotos/n.jpg')
         self.assertEqual(self._consultas(), n5)
+
+    def test_modelo_con_solo_foto_de_color(self):
+        FotoColor.objects.create(tipo=self.base, color=self.negro, imagen='inventario/fotos/n.jpg')
+        r = self.client.get(self.url)
+        self.assertContains(r, 'data-tiene-foto="1"')
+        self.assertContains(r, 'Usa la foto de negro')
+        self.assertContains(r, 'src="/media/inventario/fotos/n.jpg"')
+        self.assertContains(r, '1 de 1 modelos con foto')
+        self.assertContains(r, 'Subir foto del modelo')
+
+    def test_leyenda_explica_que_foto_se_muestra(self):
+        r = self.client.get(self.url)
+        self.assertContains(r, '¿Qué foto se muestra y por qué?')
+        self.assertContains(r, 'primer color con foto')
+        self.assertContains(r, 'nunca toma la de otro color')

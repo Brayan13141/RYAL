@@ -105,9 +105,15 @@ def resumen_fotos(tipo):
     """Estado de fotos de un modelo con los datos ya cargados (sin consultas si hay prefetch)."""
     asignados = {c.pk for c in tipo.colores.all()}
     con_foto = sum(1 for fc in tipo.fotos_color.all() if fc.color_id in asignados)
+    from inventario.models import portada
+    foto, color = portada(tipo, en_disco=False)
     return {
         'clase': 'gorras' if tipo.stock_por_cantidad else 'tenis',
-        'tiene_foto': bool(tipo.foto),
+        # Con foto = la propia o, si no tiene, la del primer color con foto (ver portada).
+        'tiene_foto': foto is not None,
+        'foto_propia': bool(tipo.foto),
+        'portada_url': foto.url if foto is not None else None,
+        'portada_color': color.nombre if color is not None else None,
         'colores_total': len(asignados),
         'colores_con_foto': con_foto,
         'faltan_colores': con_foto < len(asignados),

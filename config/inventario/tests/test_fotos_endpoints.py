@@ -52,7 +52,8 @@ class FotosEndpointsTests(VentaBotBase):
         self.assertEqual(j['colores_con_foto'], 1)
         self.assertEqual(j['colores_total'], 2)
         self.assertIs(j['faltan_colores'], True)
-        self.assertIs(j['tiene_foto'], False)
+        self.assertIs(j['tiene_foto'], True)  # la foto del color hace de portada
+        self.assertIs(j['foto_propia'], False)
         self.assertTrue(FotoColor.objects.filter(tipo=self.base, color=self.negro).exists())
 
     def test_subir_no_imagen_400_y_no_guarda(self):
@@ -113,3 +114,20 @@ class FotosEndpointsTests(VentaBotBase):
         self.assertEqual(r.status_code, 302)
         self.base.refresh_from_db()
         self.assertFalse(self.base.foto)
+
+    def test_respuesta_trae_portada(self):
+        j = self.subir(archivo=_png(), color=self.negro.pk).json()
+        self.assertIs(j['tiene_foto'], True)
+        self.assertIs(j['foto_propia'], False)
+        self.assertEqual(j['portada_color'], 'negro')
+        self.assertEqual(j['portada_url'], j['url'])
+        j = self.quitar(color=self.negro.pk).json()
+        self.assertEqual((j['tiene_foto'], j['portada_url'], j['portada_color']), (False, None, None))
+
+    def test_stock_usa_foto_de_color_y_explica_por_que(self):
+        self.par()
+        self.subir(archivo=_png(), color=self.negro.pk)
+        r = self.client.get(reverse('inventario:stock'))
+        url = FotoColor.objects.get().imagen.url
+        self.assertContains(r, 'src="%s"' % url)
+        self.assertContains(r, 'title="Foto de negro: el modelo no tiene foto propia"')

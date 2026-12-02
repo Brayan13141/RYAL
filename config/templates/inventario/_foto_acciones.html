@@ -1,3 +1,3 @@
-<label class="btn-g btn-sm m-0 js-subir-label"><i class="bi bi-upload"></i> <span class="js-subir-texto">{% if url %}Cambiar foto{% else %}Subir foto{% endif %}</span><input type="file" class="js-archivo" accept="image/jpeg,image/png,image/webp" hidden></label>
+<label class="btn-g btn-sm m-0 js-subir-label" data-subir-texto="{{ subir|default:'Subir foto' }}"><i class="bi bi-upload"></i> <span class="js-subir-texto">{% if url %}Cambiar foto{% else %}{{ subir|default:"Subir foto" }}{% endif %}</span><input type="file" class="js-archivo" accept="image/jpeg,image/png,image/webp" hidden></label>
 <button type="button" class="inv-btn-ghost btn-sm js-quitar"{% if not url %} hidden{% endif %}><i class="bi bi-trash"></i> Quitar</button>
 <div class="small js-error" role="alert"></div>

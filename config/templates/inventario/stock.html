@@ -103,7 +103,7 @@
   {% if forloop.first %}<div class="inv-lote-cards" id="cards">{% endif %}
   <section class="inv-lote-card js-card" data-modelo="{{ t.base.pk }}">
     <header class="inv-lote-card-head">
-      {% if t.foto %}<img class="inv-mini" src="{{ t.foto.url }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="inv-mini inv-muted">Sin foto</span>{% endif %}
+      {% if t.foto %}<img class="inv-mini" src="{{ t.foto.url }}" alt="" width="40" height="40" loading="lazy"{% if t.foto_color %} title="Foto de {{ t.foto_color.nombre }}: el modelo no tiene foto propia"{% endif %}>{% else %}<span class="inv-mini inv-muted">Sin foto</span>{% endif %}
       <div class="flex-grow-1">
         <div class="inv-group-name">{{ t.base.nombre }}</div>
         <div class="small inv-muted"><span class="js-card-tot">{{ t.total }}</span> <span class="js-card-par">par{{ t.total|pluralize:",es" }}</span> {{ estado_label }}</div>

@@ -335,3 +335,4 @@
   .inv-fotos-acciones { justify-content: flex-start; }
   .inv-fotos-acciones .js-error { text-align: left; }
 }
+.inv-fotos-portada { color: var(--inv-gold); }
