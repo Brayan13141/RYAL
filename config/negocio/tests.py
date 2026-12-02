@@ -3720,3 +3720,105 @@ class VentaPorEtiquetaDeTipoTests(TestCase):
         from negocio.services import textos_sin_tipo
         self._venta('TIPO.999999')
         self.assertEqual([f['texto'] for f in textos_sin_tipo()], [self.bolsa.nombre])
+
+
+class TextoSinTipoRevisadoTests(TestCase):
+    """«Ya revisado» saca un texto del aviso sin tocar su costo grabado.
+
+    Jordan (#45) y on (#63) se grabaron con costo $0 antes del bloqueo y el
+    re-costeo histórico está cerrado: no hay keyword ni alias que los arregle
+    sin adivinar un costo para ventas futuras. Marcarlos como revisados es una
+    decisión explícita, con usuario y fecha, y se puede deshacer.
+    """
+
+    def setUp(self):
+        self.cli = Cliente.objects.create(nombre='N', telefono='9')
+        self.staff = User.objects.create_user(
+            username='revisor', password='pass', is_staff=True)
+        p = Pedido.objects.create(
+            cliente=self.cli, descripcion='', costo_producto=Decimal('0'),
+            precio_venta=Decimal('7850'), estado=Pedido.PAGADO,
+            fecha=datetime.date(2026, 7, 26))
+        self.jordan = PedidoItem.objects.create(
+            pedido=p, sku_snapshot='TIENDA-BOT', nombre_snapshot='Jordan',
+            cantidad=9, costo_unitario=Decimal('0'), precio_unitario=Decimal('750'))
+        PedidoItem.objects.create(
+            pedido=p, sku_snapshot='TIENDA-BOT', nombre_snapshot='on',
+            cantidad=1, costo_unitario=Decimal('0'), precio_unitario=Decimal('1100'))
+
+    def _textos(self):
+        from negocio.services import textos_sin_tipo
+        return [f['texto'] for f in textos_sin_tipo()]
+
+    def test_el_texto_revisado_sale_del_aviso_y_el_otro_no(self):
+        from negocio.models import TextoSinTipoRevisado
+        TextoSinTipoRevisado.objects.create(texto='Jordan')
+        self.assertEqual(self._textos(), ['on'])
+
+    def test_la_coincidencia_es_exacta(self):
+        """El aviso distingue 'Jordan' de 'jordan'; revisar uno no oculta el otro."""
+        from negocio.models import TextoSinTipoRevisado
+        TextoSinTipoRevisado.objects.create(texto='jordan')
+        self.assertIn('Jordan', self._textos())
+
+    def test_marcar_desde_el_panel_guarda_usuario_y_motivo(self):
+        from negocio.models import TextoSinTipoRevisado
+        self.client.login(username='revisor', password='pass')
+        res = self.client.post(reverse('negocio:tipo_marcar_revisado'),
+                               {'texto': 'Jordan', 'motivo': 'histórico, no se re-costea'})
+        self.assertRedirects(res, reverse('negocio:tipos_list'), fetch_redirect_response=False)
+        r = TextoSinTipoRevisado.objects.get()
+        self.assertEqual((r.texto, r.motivo, r.usuario), ('Jordan', 'histórico, no se re-costea', self.staff))
+        self.assertEqual(self._textos(), ['on'])
+
+    def test_marcar_no_toca_el_costo_grabado(self):
+        self.client.login(username='revisor', password='pass')
+        self.client.post(reverse('negocio:tipo_marcar_revisado'), {'texto': 'Jordan'})
+        self.jordan.refresh_from_db()
+        self.assertEqual(self.jordan.costo_unitario, Decimal('0'))
+        self.assertEqual(self.jordan.pedido.costo_producto, Decimal('0'))
+
+    def test_marcar_dos_veces_no_duplica(self):
+        from negocio.models import TextoSinTipoRevisado
+        self.client.login(username='revisor', password='pass')
+        for _ in range(2):
+            self.client.post(reverse('negocio:tipo_marcar_revisado'), {'texto': 'Jordan'})
+        self.assertEqual(TextoSinTipoRevisado.objects.count(), 1)
+
+    def test_texto_vacio_no_crea_nada(self):
+        from negocio.models import TextoSinTipoRevisado
+        self.client.login(username='revisor', password='pass')
+        self.client.post(reverse('negocio:tipo_marcar_revisado'), {'texto': '  '})
+        self.assertEqual(TextoSinTipoRevisado.objects.count(), 0)
+
+    def test_deshacer_lo_devuelve_al_aviso(self):
+        from negocio.models import TextoSinTipoRevisado
+        r = TextoSinTipoRevisado.objects.create(texto='Jordan')
+        self.client.login(username='revisor', password='pass')
+        res = self.client.post(reverse('negocio:tipo_revisado_delete', args=[r.pk]))
+        self.assertEqual(res.status_code, 302)
+        self.assertIn('Jordan', self._textos())
+
+    def test_solo_por_post(self):
+        from negocio.models import TextoSinTipoRevisado
+        r = TextoSinTipoRevisado.objects.create(texto='Jordan')
+        self.client.login(username='revisor', password='pass')
+        self.assertEqual(self.client.get(reverse('negocio:tipo_marcar_revisado')).status_code, 405)
+        self.assertEqual(
+            self.client.get(reverse('negocio:tipo_revisado_delete', args=[r.pk])).status_code, 405)
+        self.assertTrue(TextoSinTipoRevisado.objects.exists())
+
+    def test_sin_staff_no_marca(self):
+        from negocio.models import TextoSinTipoRevisado
+        User.objects.create_user(username='cliente', password='pass')
+        self.client.login(username='cliente', password='pass')
+        self.client.post(reverse('negocio:tipo_marcar_revisado'), {'texto': 'Jordan'})
+        self.assertEqual(TextoSinTipoRevisado.objects.count(), 0)
+
+    def test_la_pantalla_muestra_los_revisados_para_poder_deshacer(self):
+        from negocio.models import TextoSinTipoRevisado
+        r = TextoSinTipoRevisado.objects.create(texto='Jordan', motivo='histórico')
+        self.client.login(username='revisor', password='pass')
+        html = self.client.get(reverse('negocio:tipos_list')).content.decode()
+        self.assertIn(f'action="{reverse("negocio:tipo_revisado_delete", args=[r.pk])}"', html)
+        self.assertIn(f'action="{reverse("negocio:tipo_marcar_revisado")}"', html)

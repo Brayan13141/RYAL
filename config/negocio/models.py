@@ -210,3 +210,28 @@ class AjusteCaja(models.Model):
     def __str__(self):
         signo = '+' if self.monto >= 0 else ''
         return f'Ajuste {signo}{self.monto} — {self.motivo}'
+
+
+class TextoSinTipoRevisado(models.Model):
+    """Texto de venta sin tipo que alguien ya revisó y decidió dejar como está.
+
+    Saca el texto del aviso de `/panel/negocio/tipos/` sin tocar nada más: el
+    costo grabado de sus ventas no cambia y el texto no se resuelve a ningún
+    tipo. Es para lo histórico que no tiene arreglo (re-costear está cerrado y
+    un alias adivinaría el costo de ventas futuras). Coincidencia exacta, igual
+    que el aviso, que distingue mayúsculas. Borrarlo lo devuelve al aviso.
+    """
+
+    texto      = models.CharField(max_length=200, unique=True)
+    motivo     = models.CharField(max_length=200, blank=True)
+    usuario    = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['texto']
+        verbose_name = 'texto sin tipo revisado'
+        verbose_name_plural = 'textos sin tipo revisados'
+
+    def __str__(self):
+        return self.texto

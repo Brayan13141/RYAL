@@ -623,8 +623,11 @@ def textos_sin_tipo():
 
     Ordena por ingreso: lo que más dinero mueve es lo que más urge nombrar.
     """
+    from .models import TextoSinTipoRevisado
     tipos = list(TipoArticulo.objects.all())
     aliases = cargar_aliases()
+    # Revisados a mano y dejados como están: salen del aviso, su costo no cambia.
+    revisados = set(TextoSinTipoRevisado.objects.values_list('texto', flat=True))
     acumulado = {}
 
     def fila_de(texto):
@@ -640,7 +643,7 @@ def textos_sin_tipo():
 
         if not items:
             texto = (pedido.descripcion or '').strip()
-            if not texto or resolver_tipo(texto, tipos, aliases):
+            if not texto or texto in revisados or resolver_tipo(texto, tipos, aliases):
                 continue
             fila = fila_de(texto)
             fila['piezas'] += 1
@@ -651,7 +654,7 @@ def textos_sin_tipo():
 
         for item in items:
             texto = (item.nombre_snapshot or '').strip()
-            if not texto or tipo_de_item(item, tipos, aliases):
+            if not texto or texto in revisados or tipo_de_item(item, tipos, aliases):
                 continue
             fila = fila_de(texto)
             fila['piezas'] += item.cantidad

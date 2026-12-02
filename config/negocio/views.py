@@ -633,8 +633,44 @@ def tipo_alias_delete(request, pk):
 
 
 @staff_member_required
+@require_POST
+def tipo_marcar_revisado(request):
+    """Saca un texto del aviso de "sin tipo". No toca costos ni resuelve el
+    texto a ningún tipo: solo deja constancia de que alguien ya lo revisó."""
+    from django.contrib import messages
+    from .models import TextoSinTipoRevisado
+
+    texto = (request.POST.get('texto') or '').strip()[:200]
+    motivo = (request.POST.get('motivo') or '').strip()[:200]
+    if not texto:
+        messages.error(request, 'Falta el texto a marcar como revisado.')
+        return redirect('negocio:tipos_list')
+    TextoSinTipoRevisado.objects.get_or_create(
+        texto=texto, defaults={'motivo': motivo, 'usuario': request.user})
+    messages.success(
+        request,
+        f'«{texto}» marcado como revisado: ya no aparece en el aviso. Sus ventas '
+        f'conservan el costo grabado.')
+    return redirect('negocio:tipos_list')
+
+
+@staff_member_required
+@require_POST
+def tipo_revisado_delete(request, pk):
+    from django.contrib import messages
+    from .models import TextoSinTipoRevisado
+
+    revisado = get_object_or_404(TextoSinTipoRevisado, pk=pk)
+    texto = revisado.texto
+    revisado.delete()
+    messages.success(request, f'«{texto}» vuelve al aviso de textos sin tipo.')
+    return redirect('negocio:tipos_list')
+
+
+@staff_member_required
 def tipos_list(request):
     from catalog.models import AliasTexto
+    from .models import TextoSinTipoRevisado
     from .services import textos_sin_tipo
 
     tipos = TipoArticulo.objects.all()
@@ -645,6 +681,7 @@ def tipos_list(request):
         # el unico rastro era un mensaje de exito que se va al recargar, asi
         # que un alias guardado y uno que nunca se guardo se veian identicos.
         'aliases': AliasTexto.objects.select_related('tipo'),
+        'revisados': TextoSinTipoRevisado.objects.select_related('usuario'),
         'sin_tipo': sin_tipo,
         'sin_tipo_piezas': sum(f['piezas'] for f in sin_tipo),
         'sin_tipo_ingreso': sum((f['ingreso'] for f in sin_tipo), Decimal('0')),
