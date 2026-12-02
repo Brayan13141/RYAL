@@ -43,9 +43,17 @@
     return s ? '?' + s : '';
   }
 
+  // Respuesta que no es el JSON de la vista: el login (sesión vencida, fetch sigue el
+  // redirect y recibe HTML con 200) o nginx (413 por tamaño).
+  function errorDeRespuesta(r) {
+    if (r.redirected) return 'Tu sesión expiró: recarga la página e inicia sesión';
+    if (r.status === 413) return 'La foto pesa demasiado (máximo 20 MB)';
+    return 'Error ' + r.status;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { normalizar: normalizar, pasa: pasa, leerFiltro: leerFiltro,
-                       escribirFiltro: escribirFiltro };
+                       escribirFiltro: escribirFiltro, errorDeRespuesta: errorDeRespuesta };
     return;
   }
   if (typeof document === 'undefined') return;
@@ -135,7 +143,8 @@
     return fetch(url, { method: 'POST', body: datosForm, credentials: 'same-origin',
                         headers: { 'X-CSRFToken': csrf } })
       .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: 'Error ' + r.status }; });
+        if (r.redirected) return { ok: false, error: errorDeRespuesta(r) };
+        return r.json().catch(function () { return { ok: false, error: errorDeRespuesta(r) }; });
       })
       .then(function (j) {
         if (j.ok) {

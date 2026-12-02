@@ -43,6 +43,14 @@ test('los filtros se combinan', () => {
   assert.deepEqual(nombres(filtro({ clase: 'tenis', estado: 'con' })), ['Jordan 4']);
 });
 
+test('errorDeRespuesta explica la sesión vencida y el archivo pesado', () => {
+  assert.equal(f.errorDeRespuesta({ redirected: true, status: 200 }),
+               'Tu sesión expiró: recarga la página e inicia sesión');
+  assert.equal(f.errorDeRespuesta({ redirected: false, status: 413 }),
+               'La foto pesa demasiado (máximo 20 MB)');
+  assert.equal(f.errorDeRespuesta({ redirected: false, status: 502 }), 'Error 502');
+});
+
 test('leerFiltro valida y escribirFiltro omite los valores por defecto', () => {
   const l = f.leerFiltro('?clase=gorras&estado=xx&q=nike');
   assert.deepEqual(l, { clase: 'gorras', estado: 'todos', q: 'nike' });
