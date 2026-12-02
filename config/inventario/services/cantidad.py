@@ -91,7 +91,8 @@ def codigo_etiqueta(tipo):
     return f'{_PREFIJO_ETIQUETA}{tipo.pk}'
 
 
-def tipo_de_codigo(codigo):
+def pk_de_codigo(codigo):
+    """El pk de una etiqueta `TIPO.<pk>`, o None si el código no es una. Sin BD."""
     codigo = (codigo or '').strip().upper()
     if not codigo.startswith(_PREFIJO_ETIQUETA):
         return None
@@ -99,7 +100,14 @@ def tipo_de_codigo(codigo):
     # Más de 9 dígitos no cabe en un pk razonable y desbordaría el entero de la BD.
     if not (resto.isascii() and resto.isdigit()) or len(resto) > 9:
         return None
-    return TipoArticulo.objects.filter(pk=int(resto), stock_por_cantidad=True).first()
+    return int(resto)
+
+
+def tipo_de_codigo(codigo):
+    pk = pk_de_codigo(codigo)
+    if pk is None:
+        return None
+    return TipoArticulo.objects.filter(pk=pk, stock_por_cantidad=True).first()
 
 
 def venta_bot_reciente(tipo):

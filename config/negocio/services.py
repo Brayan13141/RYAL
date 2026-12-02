@@ -110,6 +110,24 @@ def resolver_tipo_con_origen(texto, tipos, aliases):
     return (tipo, 'keyword') if tipo is not None else (None, None)
 
 
+def tipo_de_item(item, tipos, aliases):
+    """El tipo de una línea ya grabada.
+
+    Una venta por escaneo de la etiqueta del tipo (`sku_snapshot='TIPO.<pk>'`)
+    ya trae el tipo resuelto: graba el nombre del tipo y su costo sin matchear
+    texto. Volver a matchearla por keywords la daba por "sin tipo" cuando el
+    nombre del tipo no contiene ninguna de sus keywords (pedido 229, bolsa
+    CC-100). Si el tipo de la etiqueta ya no existe, cae a la regla de texto.
+    """
+    from inventario.services.cantidad import pk_de_codigo
+    pk = pk_de_codigo(item.sku_snapshot)
+    if pk is not None:
+        tipo = next((t for t in tipos if t.pk == pk), None)
+        if tipo is not None:
+            return tipo
+    return resolver_tipo(item.nombre_snapshot, tipos, aliases)
+
+
 @transaction.atomic
 def crear_pedido_tienda_bot(*, items, envio=Decimal('0'), idem_key=None):
     """Crea un pedido de tienda física via bot. Sin SKU, sin normalize_telefono.
@@ -409,7 +427,7 @@ def ranking_por_tipo(fecha_ini=None, fecha_fin=None):
             else:
                 parte = Decimal('0')
 
-            fila = fila_de(resolver_tipo(item.nombre_snapshot, tipos, aliases))
+            fila = fila_de(tipo_de_item(item, tipos, aliases))
             anotar(
                 fila, item.nombre_snapshot, item.cantidad,
                 subtotal - parte, item.costo_unitario * item.cantidad,
@@ -633,7 +651,7 @@ def textos_sin_tipo():
 
         for item in items:
             texto = (item.nombre_snapshot or '').strip()
-            if not texto or resolver_tipo(texto, tipos, aliases):
+            if not texto or tipo_de_item(item, tipos, aliases):
                 continue
             fila = fila_de(texto)
             fila['piezas'] += item.cantidad

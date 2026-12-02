@@ -3672,3 +3672,51 @@ class PedidoRecalcularTotalesTest(TestCase):
         self.pedido.recalcular_totales()
         self.assertEqual(self.pedido.precio_venta, Decimal('0'))
         self.assertEqual(self.pedido.costo_producto, Decimal('0'))
+
+
+class VentaPorEtiquetaDeTipoTests(TestCase):
+    """Una venta por escaneo de la etiqueta del tipo (`sku_snapshot='TIPO.<pk>'`)
+    ya trae el tipo resuelto: graba `nombre_snapshot=tipo.nombre` y el costo del
+    tipo sin matchear texto. Si el reporte la vuelve a matchear por keywords, un
+    tipo cuyo nombre no contiene ninguna de sus keywords sale "sin tipo" aunque
+    su costo esté bien grabado (pedido 229 en producción, 2026-11-29).
+    """
+
+    def setUp(self):
+        self.cli = Cliente.objects.create(nombre='N', telefono='9')
+        self.bolsa = TipoArticulo.objects.create(
+            nombre='BOLSA COACH CABALLERO CC-100',
+            keywords='Bolsa cc-100,bolsa cc-100', costo=Decimal('910'))
+
+    def _venta(self, sku):
+        p = Pedido.objects.create(
+            cliente=self.cli, descripcion='', costo_producto=Decimal('910'),
+            precio_venta=Decimal('1380'), estado=Pedido.PAGADO,
+            fecha=datetime.date(2026, 11, 29))
+        PedidoItem.objects.create(
+            pedido=p, sku_snapshot=sku, nombre_snapshot=self.bolsa.nombre,
+            cantidad=1, costo_unitario=Decimal('910'), precio_unitario=Decimal('1380'))
+        return p
+
+    def test_textos_sin_tipo_no_lista_la_venta_por_etiqueta(self):
+        from negocio.services import textos_sin_tipo
+        self._venta(f'TIPO.{self.bolsa.pk}')
+        self.assertEqual(textos_sin_tipo(), [])
+
+    def test_ranking_atribuye_la_venta_por_etiqueta_a_su_tipo(self):
+        from negocio.services import ranking_por_tipo
+        self._venta(f'TIPO.{self.bolsa.pk}')
+        filas = ranking_por_tipo()
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]['tipo'], self.bolsa.nombre)
+
+    def test_control_el_mismo_texto_tecleado_sigue_sin_tipo(self):
+        """Sin etiqueta el texto se resuelve por keywords, como siempre."""
+        from negocio.services import textos_sin_tipo
+        self._venta('TIENDA-BOT')
+        self.assertEqual([f['texto'] for f in textos_sin_tipo()], [self.bolsa.nombre])
+
+    def test_control_etiqueta_de_un_tipo_borrado_cae_al_texto(self):
+        from negocio.services import textos_sin_tipo
+        self._venta('TIPO.999999')
+        self.assertEqual([f['texto'] for f in textos_sin_tipo()], [self.bolsa.nombre])
