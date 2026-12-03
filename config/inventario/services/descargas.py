@@ -11,7 +11,8 @@ from django.db.models import Count, Sum
 
 from catalog.models import TipoArticulo
 from inventario.models import (
-    CALIDAD_DE_VIA, VIAS, Color, Par, PrecioLista, PrecioVenta, fmt_talla, foto_de)
+    CALIDAD_CHOICES, CALIDAD_DE_VIA, VIAS, Color, Par, PrecioLista, PrecioVenta, fmt_talla, foto_de,
+    precios_de)
 from inventario.services.cantidad import stock_actual
 
 CENTAVOS = Decimal('0.01')
@@ -77,20 +78,36 @@ def _contexto(filas_por_estado, filtro):
 
 
 def datos_clientes(filtro):
+    """Una tarjeta por modelo·color; dentro, un renglón por calidad con sus tallas y su
+    precio de mayoreo y menudeo (ver `precios_de`). Sin cantidades ni costos."""
     filas = _agrupado(filtro, Par.Estado.EN_STOCK)
     bases, colores = _contexto([filas], filtro)
-    grupos = {}  # (base_id, color_id) -> {talla orden/mx: str}
+    grupos = {}  # (base_id, color_id) -> {calidad: {talla orden/mx: str}}
     for f in filas:
         if f['color_id'] not in colores:
             continue
-        tallas = grupos.setdefault((f['tipo__padre_id'], f['color_id']), {})
+        calidad = CALIDAD_DE_VIA[f['tipo__via']]
+        tallas = grupos.setdefault((f['tipo__padre_id'], f['color_id']), {}).setdefault(calidad, {})
         tallas[(f['talla__orden'], f['talla__mx_cm'])] = fmt_talla(f['talla__mx_cm'])
+    nombres = dict(CALIDAD_CHOICES)
+    precios = {}  # (base_id, calidad) -> {'mayoreo': ..., 'menudeo': ...}
     resultado = []
-    for (base_id, color_id), tallas in grupos.items():
+    for (base_id, color_id), por_calidad in grupos.items():
         base, color = bases[base_id], colores[color_id]
+        calidades = []
+        for calidad, _ in CALIDAD_CHOICES:  # Importado primero, luego Nacional
+            if calidad not in por_calidad:
+                continue
+            tallas = por_calidad[calidad]
+            if (base_id, calidad) not in precios:
+                precios[(base_id, calidad)] = precios_de(base, calidad)
+            p = precios[(base_id, calidad)]
+            calidades.append({
+                'calidad': nombres[calidad], 'tallas': [tallas[k] for k in sorted(tallas)],
+                'mayoreo': p.get('mayoreo'), 'menudeo': p.get('menudeo')})
         resultado.append({
             'base': base, 'color': color.nombre, 'foto': foto_de(base, color),
-            'tallas': [tallas[k] for k in sorted(tallas)]})
+            'calidades': calidades})
     resultado.sort(key=lambda g: (g['base'].nombre, g['color']))
     return resultado
 

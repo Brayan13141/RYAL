@@ -337,12 +337,33 @@ class PrecioLista(models.Model):
         return f'{self.get_calidad_display()} {self.get_tipo_venta_display()}: {self.precio}'
 
 
+def precios_propios(base):
+    """{'mayoreo'/'menudeo': Decimal} de los precios del modelo base que se llaman así
+    (sin importar mayúsculas ni espacios). Si se repite el nombre, gana el primero en orden."""
+    tipos_venta = dict(Pedido.TIPO_VENTA_CHOICES)
+    propios = {}
+    for pv in base.precios_venta.order_by('orden', 'pk'):
+        tv = pv.nombre.strip().lower()
+        if tv in tipos_venta and tv not in propios:
+            propios[tv] = pv.precio
+    return propios
+
+
+def precios_de(base, calidad):
+    """Mayoreo y menudeo de un modelo base en una calidad: la lista de Catálogos de esa
+    calidad, salvo que el modelo tenga su propio precio "Mayoreo"/"Menudeo" (ese gana,
+    en las dos calidades). Solo trae lo que exista."""
+    precios = {p.tipo_venta: p.precio for p in PrecioLista.objects.filter(calidad=calidad)}
+    precios.update(precios_propios(base))
+    return precios
+
+
 def precio_lista_de(par):
-    """{'mayoreo': Decimal, 'menudeo': Decimal} según la calidad del par (lo que haya en la lista)."""
+    """{'mayoreo': Decimal, 'menudeo': Decimal} del par: ver `precios_de`."""
     calidad = CALIDAD_DE_VIA.get(par.tipo.via or par.lote.via)
     if calidad is None:
         return {}
-    return {p.tipo_venta: p.precio for p in PrecioLista.objects.filter(calidad=calidad)}
+    return precios_de(par.tipo.modelo_base, calidad)
 
 
 class Conteo(models.Model):

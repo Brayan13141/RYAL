@@ -1,5 +1,6 @@
 """PDF (clientes e interno) y Excel interno del Stock, a partir de los datos de
-`services/descargas.py`. El PDF de clientes nunca lleva cantidades, costos ni precios."""
+`services/descargas.py`. El PDF de clientes nunca lleva cantidades ni costos: solo tallas y
+el precio de mayoreo y menudeo de cada calidad."""
 import io
 from functools import lru_cache
 
@@ -225,10 +226,12 @@ CHIP_ALTO, CHIP_SEP, CHIP_TAM = 7 * mm, 2 * mm, 10.5
 
 GUIA_CLIENTES = [
     ('1.', 'Cada tarjeta es un modelo en un color. La foto es de referencia.'),
-    ('2.', 'Los recuadros dorados son las tallas que tenemos hoy en tienda '
-           '(talla mexicana, en centímetros).'),
-    ('3.', f'Para pedir, mándanos por WhatsApp el modelo, el color y la talla: {WHATSAPP}.'),
+    ('2.', 'Importado y Nacional van por separado. Los recuadros dorados son las tallas que '
+           'tenemos hoy (MX, cm).'),
+    ('3.', 'Debajo de las tallas está el precio por par, de mayoreo y de menudeo.'),
+    ('4.', f'Para pedir, mándanos por WhatsApp el modelo, el color y la talla: {WHATSAPP}.'),
 ]
+SIN_PRECIO = 'Precio por WhatsApp'
 
 
 def _chips(tallas, ancho):
@@ -263,8 +266,31 @@ def _guia_clientes(h):
     h.y -= alto + 7 * mm
 
 
+def _precio(valor):
+    if valor == valor.to_integral_value():
+        return f'${valor:,.0f}'
+    return f'${valor:,.2f}'
+
+
+def _partes_precio(cal):
+    """[(texto, fuente, tamaño, color), ...] del renglón de precios de una calidad."""
+    partes = []
+    for etiqueta, clave in (('Mayoreo', 'mayoreo'), ('Menudeo', 'menudeo')):
+        if cal[clave] is None:
+            continue
+        if partes:
+            partes.append(('   ', FUENTE, 9, GRIS))
+        partes += [(f'{etiqueta} ', FUENTE, 9, GRIS), (_precio(cal[clave]), NEGRITA, 11, NEGRO)]
+    return partes or [(SIN_PRECIO, NEGRITA, 9.5, GRIS)]
+
+
+ALTO_CALIDAD = 15 * mm  # etiqueta + renglón de precio, sin los recuadros de tallas
+
+
 def _alto_tarjeta(g, ancho_interior):
-    return FOTO_TARJETA + 29 * mm + len(_chips(g['tallas'], ancho_interior)) * (CHIP_ALTO + CHIP_SEP)
+    filas_chips = sum(len(_chips(cal['tallas'], ancho_interior)) for cal in g['calidades'])
+    return (FOTO_TARJETA + 20 * mm + len(g['calidades']) * ALTO_CALIDAD
+            + filas_chips * (CHIP_ALTO + CHIP_SEP))
 
 
 def _tarjeta(h, g, x, ancho, alto):
@@ -286,22 +312,36 @@ def _tarjeta(h, g, x, ancho, alto):
     c.setFillColor(GRIS)
     c.setFont(FUENTE, tam)
     c.drawString(x + pad, y, color)
-    y -= 6.5 * mm
-    c.setFont(NEGRITA, 7.5)
-    c.drawString(x + pad, y, 'TALLAS DISPONIBLES (MX)')
-    y -= 2.5 * mm
-    for renglon in _chips(g['tallas'], ancho - 2 * pad):
+    for cal in g['calidades']:
+        y -= 6.5 * mm
+        c.setFillColor(ORO_OSCURO)
+        c.setFont(NEGRITA, 7.5)
+        c.drawString(x + pad, y, f"{cal['calidad'].upper()}  ·  TALLAS DISPONIBLES (MX)")
+        y -= 2.5 * mm
+        for renglon in _chips(cal['tallas'], ancho - 2 * pad):
+            cx = x + pad
+            for talla, w in renglon:
+                c.setFillColor(ORO_CLARO)
+                c.setStrokeColor(ORO)
+                c.setLineWidth(0.6)
+                c.roundRect(cx, y - CHIP_ALTO, w, CHIP_ALTO, 1.5 * mm, stroke=1, fill=1)
+                c.setFillColor(NEGRO)
+                c.setFont(NEGRITA, CHIP_TAM)
+                c.drawCentredString(cx + w / 2, y - CHIP_ALTO + 2.2 * mm, str(talla))
+                cx += w + CHIP_SEP
+            y -= CHIP_ALTO + CHIP_SEP
+        y -= 4 * mm
+        partes = _partes_precio(cal)
+        # Si no cabe en la tarjeta, se achica todo el renglón por igual.
+        total = sum(stringWidth(t, f, tam) for t, f, tam, _ in partes)
+        escala = min(1, (ancho - 2 * pad) / total) if total else 1
         cx = x + pad
-        for talla, w in renglon:
-            c.setFillColor(ORO_CLARO)
-            c.setStrokeColor(ORO)
-            c.setLineWidth(0.6)
-            c.roundRect(cx, y - CHIP_ALTO, w, CHIP_ALTO, 1.5 * mm, stroke=1, fill=1)
-            c.setFillColor(NEGRO)
-            c.setFont(NEGRITA, CHIP_TAM)
-            c.drawCentredString(cx + w / 2, y - CHIP_ALTO + 2.2 * mm, str(talla))
-            cx += w + CHIP_SEP
-        y -= CHIP_ALTO + CHIP_SEP
+        for texto, fuente, tam, color in partes:
+            c.setFillColor(color)
+            c.setFont(fuente, tam * escala)
+            c.drawString(cx, y, texto)
+            cx += stringWidth(texto, fuente, tam * escala)
+        y -= 2 * mm
     c.setFillColor(NEGRO)
 
 

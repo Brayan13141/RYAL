@@ -12,7 +12,7 @@ from django.utils import timezone
 from openpyxl import load_workbook
 from PIL import Image
 
-from inventario.models import Color, FotoColor, Par, PrecioVenta
+from inventario.models import Color, FotoColor, Par, PrecioLista, PrecioVenta
 from inventario.tests.test_descargas_datos import DescargasBase
 
 E = Par.Estado
@@ -59,17 +59,39 @@ class DescargasViewsBase(DescargasBase):
 
 
 class PdfClientesTests(DescargasViewsBase):
-    def test_pdf_clientes_sin_cantidades_ni_precios(self):
+    def test_pdf_clientes_con_precios_sin_cantidades_ni_costos(self):
         t = textos(self.pdf('inventario:stock_pdf_clientes'))
         lineas = t.splitlines()
-        self.assertIn('TALLAS DISPONIBLES', t)
+        self.assertIn('IMPORTADO', t)
+        self.assertNotIn('NACIONAL', t)  # solo hay pares importados
         self.assertIn('26.5', lineas)  # cada talla en su propio recuadro
         self.assertIn('27', lineas)
         self.assertLess(lineas.index('26.5'), lineas.index('27'))
+        self.assertIn('$800', t)
+        self.assertIn('$1,200', t)
         self.assertIn(self.hoy, t)
         self.assertIn('¿Cómo leer este catálogo?', t)
-        for prohibido in ('$', '1000', '1100', '550', '800', '1200', '500', '700', '950', 'Total'):
+        # Ni costos (500/600, valor 1100, promedio 550), ni precios con otro nombre (Promo 950).
+        for prohibido in ('1100', '550', '500', '600', '950', 'Promo', 'Total'):
             self.assertNotIn(prohibido, t)
+
+    def test_pdf_clientes_parte_por_calidad_con_su_precio(self):
+        self.par_n(talla=self.t27)
+        t = textos(self.pdf('inventario:stock_pdf_clientes'))
+        self.assertLess(t.index('IMPORTADO'), t.index('NACIONAL'))
+        self.assertIn('$700', t)  # menudeo nacional de la lista
+
+    def test_pdf_clientes_precio_del_modelo_gana(self):
+        PrecioVenta.objects.create(tipo=self.base, nombre='Menudeo', precio=Decimal('1350.50'))
+        t = textos(self.pdf('inventario:stock_pdf_clientes'))
+        self.assertIn('$1,350.50', t)
+        self.assertNotIn('$1,200', t)
+
+    def test_pdf_clientes_sin_precio_en_lista_pide_whatsapp(self):
+        PrecioLista.objects.all().delete()
+        t = textos(self.pdf('inventario:stock_pdf_clientes'))
+        self.assertNotIn('$', t)
+        self.assertIn('Precio por WhatsApp', t)
 
     def test_pdf_clientes_sin_foto_muestra_texto(self):
         self.assertIn('Sin foto', textos(self.pdf('inventario:stock_pdf_clientes')))

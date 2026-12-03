@@ -13,7 +13,7 @@ from django.conf import settings
 from django.utils.safestring import mark_safe
 
 from inventario import etiquetas
-from inventario.models import Conteo, Lote, Par, fmt_talla, precio_lista_de
+from inventario.models import Conteo, Lote, Par, fmt_talla, precio_lista_de, precios_propios
 from inventario.services import cambios, conteos, escaneo, ventas
 from inventario.services.cantidad import (
     VENTANA_BOT_MINUTOS, codigo_etiqueta, tipo_de_codigo, venta_bot_reciente)
@@ -145,12 +145,7 @@ def vender_info(request):
         precios = list(tipo.precios_venta.order_by('orden', 'pk'))
         # No usa la lista por calidad: llena el campo con su precio llamado
         # "Menudeo" / "Mayoreo", según el selector.
-        tipos_venta = dict(Pedido.TIPO_VENTA_CHOICES)
-        lista = {}
-        for pv in precios:
-            tv = pv.nombre.strip().lower()
-            if tv in tipos_venta and tv not in lista:
-                lista[tv] = _dos_decimales(pv.precio)
+        lista = {tv: _dos_decimales(p) for tv, p in precios_propios(tipo).items()}
         return JsonResponse({
             'nivel': 'verde', 'cantidad': True,
             'par': {'codigo': codigo_etiqueta(tipo), 'nombre': tipo.nombre,

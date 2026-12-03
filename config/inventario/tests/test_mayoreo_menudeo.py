@@ -23,6 +23,11 @@ class ListaSembradaTests(VenderBase):
 
 
 class PrecioListaDeParTests(VenderBase):
+    def setUp(self):
+        super().setUp()
+        # Aquí se prueba la lista sola: sin el "Mayoreo" propio del modelo, que ganaría.
+        self.base.precios_venta.filter(nombre='Mayoreo').delete()
+
     def par_nacional(self):
         var_n = crear_variante(self.base, 'nacional', costo=Decimal('450'))
         lote = crear_lote(
@@ -50,7 +55,8 @@ class PrecioListaDeParTests(VenderBase):
 class VenderInfoListaTests(VenderBase):
     def test_devuelve_la_lista_segun_la_calidad_del_par(self):
         d = self.post_json('inventario:vender_info', {'lectura': self.p1.codigo}).json()
-        self.assertEqual(d['precio_lista'], {'mayoreo': '750.00', 'menudeo': '1200.00'})
+        # El modelo tiene su propio "Mayoreo" (800): gana sobre la lista (750). Menudeo, de la lista.
+        self.assertEqual(d['precio_lista'], {'mayoreo': '800.00', 'menudeo': '1200.00'})
         # Los precios por modelo siguen saliendo como botones extra.
         self.assertEqual([x['nombre'] for x in d['precios']], ['Normal', 'Mayoreo'])
 

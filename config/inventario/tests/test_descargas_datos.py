@@ -67,16 +67,19 @@ class ClientesTests(DescargasBase):
         self.assertEqual(len(grupos), 1)
         g = grupos[0]
         self.assertEqual((g['base'], g['color']), (self.base, 'negro'))
-        self.assertEqual(g['tallas'], ['26.5', '27'])
+        self.assertEqual([c['tallas'] for c in g['calidades']], [['26.5', '27']])
         self.assertIsNone(g['foto'])
-        self.assertEqual(set(g), {'base', 'color', 'foto', 'tallas'})
+        # Sin cantidades ni costos: solo tallas y precios de venta por calidad.
+        self.assertEqual(set(g), {'base', 'color', 'foto', 'calidades'})
+        self.assertEqual(set(g['calidades'][0]), {'calidad', 'tallas', 'mayoreo', 'menudeo'})
 
     def test_clientes_filtro_talla_restringe_tallas(self):
         self.par(talla=self.t27)
         self.par(talla=self.t265)
         self.par(talla=self.t265, color=self.marino)
         grupos = datos_clientes(filtro(tallas={'27'}))
-        self.assertEqual([(g['color'], g['tallas']) for g in grupos], [('negro', ['27'])])
+        self.assertEqual([(g['color'], [c['tallas'] for c in g['calidades']]) for g in grupos],
+                         [('negro', [['27']])])
 
     def test_clientes_filtro_via_y_color(self):
         self.par()

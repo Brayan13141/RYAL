@@ -190,7 +190,7 @@ class CambioVentaBotTests(CambioParBase):
 
 # ── Vistas del modo Cambio ───────────────────────────────────────────────────
 
-from inventario.models import PrecioLista  # noqa: E402
+from inventario.models import PrecioLista, PrecioVenta  # noqa: E402
 from inventario.tests.test_vistas_vender import VenderBase  # noqa: E402
 
 
@@ -199,6 +199,8 @@ class CambioVistasTests(VenderBase):
         super().setUp()
         r = self.cerrar([{'codigo': self.p1.codigo, 'precio': '900'}], tipo_venta='mayoreo')
         self.pedido_id = r.json()['pedido_id']
+        # Estas pruebas usan la lista sola: sin el "Mayoreo" propio del modelo, que ganaría.
+        self.base.precios_venta.filter(nombre='Mayoreo').delete()
 
     def test_regresa_verde_con_la_venta(self):
         d = self.post_json('inventario:cambio_regresa', {'lectura': self.p1.codigo.lower()}).json()
@@ -222,6 +224,12 @@ class CambioVistasTests(VenderBase):
         self.assertEqual(d['nivel'], 'verde')
         self.assertEqual(d['par']['codigo'], self.p2.codigo)
         self.assertEqual(d['precio_sugerido'], '760.00')
+
+    def test_nuevo_sugiere_el_mayoreo_propio_del_modelo(self):
+        PrecioVenta.objects.create(tipo=self.base, nombre='Mayoreo', precio=Decimal('820'))
+        d = self.post_json('inventario:cambio_nuevo',
+                           {'lectura': self.p2.codigo, 'regresa': self.p1.codigo}).json()
+        self.assertEqual(d['precio_sugerido'], '820.00')
 
     def test_nuevo_sin_lista_sugiere_lo_pagado(self):
         PrecioLista.objects.all().delete()
