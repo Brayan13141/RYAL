@@ -65,32 +65,28 @@
   {% for f in filas %}
   <article class="inv-fg-card js-foto-modelo" data-clase="{{ f.r.clase }}" data-nombre="{{ f.tipo.nombre }}" data-tiene-foto="{{ f.r.tiene_foto|yesno:'1,0' }}" data-faltan="{{ f.r.faltan_colores|yesno:'1,0' }}" data-subir="{% url 'inventario:foto_subir' f.tipo.pk %}" data-quitar="{% url 'inventario:foto_quitar' f.tipo.pk %}">
     <div class="inv-fg-principal js-foto-bloque">
-      <div class="inv-fg-foto">
-        {% include "inventario/_foto_mini.html" with url=f.r.portada_url %}
-        <span class="inv-fg-estado" aria-hidden="true"></span>
-      </div>
+      <div class="inv-fg-foto">{% include "inventario/_foto_mini.html" with url=f.r.portada_url %}</div>
       <div class="inv-fg-body">
         <h2 class="inv-fg-nombre" title="{{ f.tipo.nombre }}">{{ f.tipo.nombre }}</h2>
         <div class="inv-fg-meta">
+          <span class="inv-fg-estado" aria-hidden="true"></span>
           <span class="inv-fg-clase">{% if f.r.clase == 'gorras' %}Gorras{% else %}Tenis{% endif %}</span>
           {% if f.r.colores_total %}<span class="js-conteo">{{ f.r.colores_con_foto }}/{{ f.r.colores_total }} colores</span>{% else %}<a href="{% url 'inventario:catalogos' %}?tab=colores&amp;modelo={{ f.tipo.pk }}#colores-modelo">Sin colores</a>{% endif %}
         </div>
         <div class="inv-fg-portada js-portada"{% if not f.r.portada_color %} hidden{% endif %}>Usa la foto de {{ f.r.portada_color }}</div>
-        <div class="inv-fg-acciones">
-          {% include "inventario/_foto_acciones.html" with url=f.url subir="Subir foto del modelo" %}
-        </div>
+      </div>
+      <div class="inv-fg-acciones">
+        {% include "inventario/_foto_acciones.html" with url=f.url subir="Subir foto del modelo" %}
+        {% if f.colores %}<button type="button" class="inv-btn-ghost btn-sm inv-fg-toggle js-colores" aria-expanded="false"><i class="bi bi-palette"></i> Colores <i class="bi bi-chevron-down inv-fg-chev" aria-hidden="true"></i></button>{% endif %}
       </div>
     </div>
     {% if f.colores %}
-    <button type="button" class="inv-fg-toggle js-colores" aria-expanded="false"><i class="bi bi-palette"></i> Fotos por color <i class="bi bi-chevron-down inv-fg-chev" aria-hidden="true"></i></button>
     <div class="inv-fg-colores js-colores-fila" hidden>
       {% for c in f.colores %}
       <div class="inv-fg-color js-foto-bloque" data-color="{{ c.color.pk }}">
-        {% include "inventario/_foto_mini.html" with url=c.url %}
-        <div class="inv-fg-color-body">
-          <div class="inv-fg-color-nombre">{{ c.color.nombre|capfirst }}</div>
-          <div class="inv-fg-acciones">{% include "inventario/_foto_acciones.html" with url=c.url %}</div>
-        </div>
+        <div class="inv-fg-color-foto">{% include "inventario/_foto_mini.html" with url=c.url %}</div>
+        <div class="inv-fg-color-nombre" title="{{ c.color.nombre|capfirst }}">{{ c.color.nombre|capfirst }}</div>
+        <div class="inv-fg-acciones">{% include "inventario/_foto_acciones.html" with url=c.url %}</div>
       </div>
       {% endfor %}
     </div>
