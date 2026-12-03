@@ -25,6 +25,7 @@ const { mensajeIncompleta, avisoSinStock, mensajeVentaIniciada } = require('./ve
 const { parsePeerJids, esDeOtraInstancia } = require('./peerBots')
 const { avisoTipoItem } = require('./avisoTipoItem')
 const { createMinimosSource } = require('./minimos')
+const { crearVersionWA } = require('./waVersion')
 
 const AUTH_DIR = '.baileys_auth'
 const QR_STATE_FILE = '.qr_state.json'
@@ -32,7 +33,7 @@ const QR_STATE_FILE = '.qr_state.json'
 // Baileys es ESM-only (>=6.7.x) → se carga con import() dinámico desde este
 // módulo CommonJS; se asignan en main() antes de connect().
 let makeWASocket, useMultiFileAuthState, DisconnectReason, downloadMediaMessage
-let waVersion   // versión de WA Web (sin esto WhatsApp rechaza y cae en loop)
+let versionWA   // versión de WA Web (sin esto WhatsApp rechaza y cae en loop); se crea en main()
 
 const MARKUP          = parseInt(process.env.MARKUP || '100')
 const SUPPLIER_GID    = process.env.SUPPLIER_GROUP_ID
@@ -1043,7 +1044,7 @@ async function connect() {
 
     const sock = makeWASocket({
         auth:    state,
-        version: waVersion,
+        version: versionWA?.actual(),
         logger:  pino({ level: 'warn' }),
         // Ping más frecuente que el default (30s): detecta antes la conexión
         // muerta y mantiene vivo el NAT durante los reenvíos de lotes pesados.
@@ -1109,7 +1110,11 @@ async function connect() {
             if (code !== DisconnectReason.loggedOut) {
                 logger.info({ code, motivo: lastDisconnect?.error?.message }, 'Desconectado — reconectando en 5s...')
                 writeQrState(QR_STATE_FILE, 'close', null)
-                setTimeout(connect, 5000)
+                setTimeout(async () => {
+                    // 405 = WhatsApp ya no acepta la versión: pedir la vigente antes de reconectar.
+                    await versionWA?.alCerrar(code)
+                    connect()
+                }, 5000)
             } else {
                 // loggedOut: la sesión murió. Salir con 0 para que systemd
                 // (Restart=on-failure) NO reinicie en bucle generando QR en los logs.
@@ -1203,12 +1208,8 @@ async function main() {
     useMultiFileAuthState = baileys.useMultiFileAuthState
     DisconnectReason      = baileys.DisconnectReason
     downloadMediaMessage  = baileys.downloadMediaMessage
-    try {
-        waVersion = (await baileys.fetchLatestBaileysVersion()).version
-        logger.info({ waVersion: waVersion.join('.') }, 'Versión de WA Web')
-    } catch (e) {
-        logger.warn({ err: e.message }, 'No se pudo obtener la versión de WA — uso la default')
-    }
+    versionWA = crearVersionWA({ fetchLatest: baileys.fetchLatestBaileysVersion, logger })
+    await versionWA.refrescar()
     await connect()
 }
 
