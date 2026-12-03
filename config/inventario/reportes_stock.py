@@ -21,7 +21,7 @@ FUENTE, NEGRITA = 'Helvetica', 'Helvetica-Bold'
 MARGEN = 15 * mm
 SIN_DATOS = 'Sin pares con estos filtros.'
 MONEDA = '"$"#,##0.00'
-WHATSAPP = '445 112 9186'
+WHATSAPP = '445 112 9186 o 445 107 6015'
 SITIO = 'ryalsneackers.com'
 
 # Colores de la marca (los mismos de base.html).
