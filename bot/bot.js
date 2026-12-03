@@ -18,10 +18,6 @@ const { createOrderSessionStore } = require('./orderSession')
 const { WELCOME_MESSAGE, menuReply, isGreetableJid, createWelcomeStore } = require('./welcome')
 const { writeQrState } = require('./qrState')
 const { resolveNotifyJid } = require('./notifyTarget')
-const { matchPromo } = require('./promos')
-const { avisoSinTipo } = require('./avisoSinTipo')
-const { mensajeSinTipo } = require('./ventaSinTipo')
-const { avisoTipoItem } = require('./avisoTipoItem')
 
 const AUTH_DIR = '.baileys_auth'
 const QR_STATE_FILE = '.qr_state.json'
@@ -167,24 +163,6 @@ async function handleSupplierMessage(sock, msg) {
 }
 
 
-// Comandos de promoción del Grupo Ryal (ver bot/promos.js).
-//
-// Solo se atienden mensajes PROPIOS. Eso ES la autorización: un mensaje
-// fromMe únicamente puede existir si salió del teléfono de esta instancia,
-// así que un cliente del grupo no puede disparar el anuncio. De paso resuelve
-// el duplicado — las dos instancias (persona1 y persona2) están en este grupo,
-// pero solo la dueña del número desde el que se escribe lo ve como propio.
-async function handleRyalMessage(sock, msg) {
-    if (!msg.key.fromMe) return
-
-    const promo = matchPromo(getText(msg))
-    if (!promo) return
-
-    await sock.sendMessage(RYAL_GID, { text: promo })
-    logger.info({ cmd: getText(msg).trim().toLowerCase() }, 'Promo publicada en el Grupo Ryal')
-}
-
-
 async function handleClientMessage(sock, msg) {
     // La instancia de reenvío proveedor→Ryal (FORWARD_TO_RYAL=true, 4439728793) no
     // atiende chats privados en absoluto: su único trabajo es reenviar imágenes
@@ -274,32 +252,28 @@ async function buscarCliente(q) {
     }
 }
 
-async function crearPedidoModa(sock, { nombre, telefono, cantidad, ganancia, envio, idemKey = null }) {
+async function crearPedidoModa(sock, { nombre, telefono, cantidad, ganancia, envio }) {
     const payload = {
         nombre,
         telefono,
         items: [{ description: 'Moda', qty: cantidad, price: ganancia, costo: 0 }],
         envio,
-        idem_key: idemKey,
     }
-    // Mismo camino que el cierre de tienda: este POST tenía el mismo timeout
-    // de 10 s y el mismo «Intenta de nuevo», o sea el mismo duplicado.
-    const res = await postVentaConReintento({
-        endpoint: `${DJANGO_URL}/api/negocio/pedido/`, payload })
-    if (!res.ok) {
-        logger.error({ err: res.err.message }, 'Error al crear pedido moda en Django')
-        await sock.sendMessage(ORDERS_GID, { text: textoDeFallo(res.err) })
-        return
+    try {
+        const { data } = await axios.post(
+            `${DJANGO_URL}/api/negocio/pedido/`, payload,
+            { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 10000 },
+        )
+        await sock.sendMessage(ORDERS_GID, {
+            text: `✅ Pedido #${data.pedido_id} creado — Ganancia: $${Number((cantidad * ganancia).toFixed(2))} MXN`,
+        })
+    } catch (err) {
+        logger.error({ err: err.message }, 'Error al crear pedido moda en Django')
+        await sock.sendMessage(ORDERS_GID, { text: '❌ Error al crear el pedido. Intenta de nuevo.' })
     }
-    const { data } = res
-    await sock.sendMessage(ORDERS_GID, {
-        text: data.duplicado
-            ? `ℹ️ Este pedido ya estaba registrado — Pedido #${data.pedido_id}. No se registró de nuevo.`
-            : `✅ Pedido #${data.pedido_id} creado — Ganancia: $${Number((cantidad * ganancia).toFixed(2))} MXN`,
-    })
 }
 
-async function resolveClienteYCrearModa(sock, moda, idemKey = null) {
+async function resolveClienteYCrearModa(sock, moda) {
     const { query, cantidad, ganancia, envio } = moda
     const isPhone = /^\d{10,13}$/.test(query.replace(/\s/g, ''))
     const clientes = await buscarCliente(query)
@@ -308,7 +282,7 @@ async function resolveClienteYCrearModa(sock, moda, idemKey = null) {
         const digits = query.replace(/\s/g, '')
         const nombre = clientes.length > 0 ? clientes[0].nombre : `Tel. ${digits}`
         const telefono = clientes.length > 0 ? clientes[0].telefono : digits
-        await crearPedidoModa(sock, { nombre, telefono, cantidad, ganancia, envio, idemKey })
+        await crearPedidoModa(sock, { nombre, telefono, cantidad, ganancia, envio })
         return
     }
 
@@ -330,190 +304,16 @@ async function resolveClienteYCrearModa(sock, moda, idemKey = null) {
 
     await crearPedidoModa(sock, {
         nombre: clientes[0].nombre, telefono: clientes[0].telefono, cantidad, ganancia, envio,
-        idemKey,
     })
-}
-
-/**
- * Arma el payload de una venta tienda a partir de la sesión ACTUAL. Es la
- * única fuente de verdad para /cerrar, para el cierre de una sesión previa
- * en el conflicto, y para el reintento tras resolver un alias — así un ítem
- * cargado después del 409 y antes de la respuesta numérica no se pierde.
- */
-/**
- * Clave que identifica este CIERRE de venta para Django.
- *
- * Es el id del mensaje de WhatsApp que lo dispara. WhatsApp se lo asigna al
- * mensaje, no al receptor: toda instancia que reciba el mismo `/cerrar` manda
- * la MISMA clave, y Django colapsa los POST repetidos en un solo pedido. Eso
- * cubre los tres caminos que duplicaban: dos bots en el mismo grupo (el caso
- * de los pedidos 105/106, 2026-09-20), la re-entrega tras una reconexion, y
- * dos eventos `upsert` procesados en paralelo.
- *
- * Sin id devuelve null y NO inventa una: un uuid o un timestamp seria distinto
- * en cada instancia, daria la ilusion de proteccion y duplicaria igual.
- */
-function idemKeyDe(msg) {
-    const id = msg?.key?.id
-    return id ? `wa:${id}` : null
-}
-
-/**
- * Confirmacion del cierre. Cuando Django responde `duplicado`, el pedido ya
- * existia y este POST no creo nada: decir «creado» haria creer que hay dos
- * ventas donde hay una. El numero de pedido es el mismo en las dos, y eso es
- * lo que lo vuelve evidente en el grupo.
- */
-function confirmacionVenta(data) {
-    if (data.duplicado) {
-        return `ℹ️ Esta venta ya estaba registrada — Pedido #${data.pedido_id}`
-            + ` ($${data.total} MXN). No se registro de nuevo.`
-    }
-    return `✅ Pedido #${data.pedido_id} creado — Total: $${data.total} MXN`
-}
-
-function payloadVentaTienda(sess, envio = 0, idemKey = null) {
-    return {
-        items: sess.items.map(i => ({ description: i.description, price: i.price, qty: i.qty })),
-        envio,
-        idem_key: idemKey,
-    }
-}
-
-const MAX_INTENTOS_VENTA = 3
-// 0 en los tests: la espera real no aporta nada y multiplica la suite.
-const ESPERA_REINTENTO_MS = Number(process.env.VENTA_REINTENTO_MS ?? 1500)
-
-const esperar = (ms) => new Promise(r => setTimeout(r, ms))
-
-/**
- * ¿El fallo deja la venta en un estado que no podemos leer?
- *
- * Sin respuesta (timeout, conexión cortada, DNS) o un 5xx: en los dos casos
- * Django pudo haber grabado el pedido y perdido la respuesta. Un 4xx es lo
- * contrario — es una respuesta, y dice que no se grabó nada.
- */
-function noSabemosSiEntro(err) {
-    if (!err.response) return true
-    return err.response.status >= 500
-}
-
-/**
- * Manda la venta a Django. El 409 no es un error: es "no se puede registrar
- * todavía". La sesión NO se toca — los ítems tienen que sobrevivir.
- *
- * Cuando no sabemos si entró, reintenta el BOT y no la persona. Antes, un
- * timeout después de que Django grabara el pedido terminaba en «Intenta de
- * nuevo»: al reteclear `/cerrar` el mensaje tenía otro id, o sea otra
- * `idem_key`, y se creaba una SEGUNDA venta. Reintentando acá la clave es la
- * misma, así que si el POST perdido había llegado Django responde
- * `duplicado: true` y confirma el pedido que ya existe.
- *
- * Sin `idem_key` NO se reintenta: Django no tendría con qué reconocer el POST
- * anterior y el reintento automático duplicaría él solito.
- */
-async function postVentaConReintento({ endpoint, payload }) {
-    const intentos = payload.idem_key ? MAX_INTENTOS_VENTA : 1
-    let ultimoErr = null
-
-    for (let n = 1; n <= intentos; n++) {
-        try {
-            const { data } = await axios.post(
-                endpoint, payload,
-                { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 10000 },
-            )
-            return { ok: true, data }
-        } catch (err) {
-            ultimoErr = err
-            if (!noSabemosSiEntro(err) || n === intentos) break
-            logger.warn({ err: err.message, intento: n },
-                'Cierre sin confirmar — reintentando con la misma idem_key')
-            await esperar(ESPERA_REINTENTO_MS)
-        }
-    }
-    return { ok: false, err: ultimoErr }
-}
-
-/** Aviso honesto cuando el intento se agotó: «intenta de nuevo» solo cuando
- *  sabemos que no se grabó nada. */
-function textoDeFallo(err) {
-    return noSabemosSiEntro(err)
-        ? '⚠️ No pude confirmar si la venta entró. Revisá el panel ANTES de'
-          + ' reintentar: si ya está registrada, cerrarla otra vez la duplica.'
-        : '❌ Error al crear el pedido. Intenta de nuevo.'
-}
-
-async function enviarVentaTienda(sock, { endpoint, payload }) {
-    const res = await postVentaConReintento({ endpoint, payload })
-    if (res.ok) return { ok: true, data: res.data }
-
-    const err = res.err
-    if (err.response && err.response.status === 409) {
-        const detalles = (err.response.data && err.response.data.sin_tipo) || []
-        const totalItems = (payload.items || []).length
-        const { texto, opciones } = mensajeSinTipo(detalles, totalItems)
-        // Sin sugerencias no hay nada que numerar: armar el pending solo
-        // trabaría la carga de ítems de texto libre para siempre (el "1"
-        // de un item nunca puede distinguirse del "1" de elegir opción).
-        if (opciones.length > 0) {
-            orders.setPending(ORDERS_GID, 'sin_tipo', {
-                detalles, opciones, endpoint, envio: payload.envio || 0,
-            })
-        }
-        await sock.sendMessage(ORDERS_GID, { text: texto })
-        return { ok: false, sinTipo: detalles }
-    }
-
-    logger.error({ err: err.message }, 'Error al crear la venta en Django')
-    await sock.sendMessage(ORDERS_GID, { text: textoDeFallo(err) })
-    return { ok: false, error: true }
-}
-
-/**
- * Consulta a Django si la descripción del ítem cae en algún TipoArticulo y
- * devuelve el aviso (o `''`). Usa la MISMA regla que después graba el costo
- * de la venta —`/api/negocio/articulo/buscar/` resuelve con `resolver_tipo`—,
- * así que lo que se avisa acá es exactamente lo que va a pasar al cerrar.
- *
- * Nunca lanza: si Django no responde, la carga del ítem sigue su curso sin
- * aviso. Trabar el mostrador por un timeout sería peor que no avisar, y un
- * aviso inventado sobre una consulta fallida sería directamente falso.
- */
-async function avisarSiNoTieneTipo(descripcion) {
-    const texto = String(descripcion || '').trim()
-    if (!texto) return ''
-    try {
-        const { data } = await axios.post(
-            `${DJANGO_URL}/api/negocio/articulo/buscar/`,
-            { descripcion: texto },
-            { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 5000 },
-        )
-        return data && data.match ? '' : avisoTipoItem(texto)
-    } catch (err) {
-        logger.warn({ err: err.message, texto }, 'No se pudo consultar el tipo del ítem')
-        return ''
-    }
 }
 
 async function handleOrdersMessage(sock, msg) {
     const image = msg.message?.imageMessage
     const text = getText(msg)
-    // Identifica este cierre ante Django. Se calcula UNA vez por mensaje: el
-    // mensaje es lo que las instancias comparten, y es lo que WhatsApp puede
-    // re-entregar. Ver idemKeyDe().
-    const idemKey = idemKeyDe(msg)
-
-    // Un pending activo se queda con las respuestas cortas: `parseItemText`
-    // acepta un numero suelto como precio, asi que sin esta guarda el "1"
-    // con el que alguien elige una opcion entra como un item de $1 y el
-    // pending queda trabado para siempre.
-    const pendingVivo = orders.getPending(ORDERS_GID)
-    const esRespuestaAPending = Boolean(pendingVivo)
-        && /^\s*(\d+|otro)\s*$/i.test(text || '')
 
     // Ítem de tienda: texto libre cuando hay sesión tienda activa
     const tiendaSess = orders.getSession(ORDERS_GID)
-    if (tiendaSess && tiendaSess.tipo === 'tienda' && text && !text.startsWith('/') && !esRespuestaAPending) {
+    if (tiendaSess && tiendaSess.tipo === 'tienda' && text && !text.startsWith('/')) {
         const parsed = parseItemText(text)
         if (parsed) {
             const result = orders.addItem(ORDERS_GID, parsed.description || 'ítem tienda', parsed.price)
@@ -522,10 +322,8 @@ async function handleOrdersMessage(sock, msg) {
                 const sess2 = orders.getSession(ORDERS_GID)
                 const total = sess2.items.reduce((s, i) => s + i.price * i.qty, 0)
                 const desc = parsed.description ? ` — ${parsed.description}` : ''
-                const aviso = await avisarSiNoTieneTipo(parsed.description)
                 await sock.sendMessage(ORDERS_GID, {
-                    text: `✅ Ítem ${result.index}: ${parsed.qty}× $${parsed.price}${desc} — Total: $${total} MXN`
-                        + aviso,
+                    text: `✅ Ítem ${result.index}: ${parsed.qty}× $${parsed.price}${desc} — Total: $${total} MXN`,
                 })
             }
             return
@@ -556,18 +354,8 @@ async function handleOrdersMessage(sock, msg) {
     }
 
     // Respuesta numérica suelta → puede resolver pending de conflict o disambig
-    // (mismo valor ya leído como `pendingVivo` arriba, para la guarda del ítem de tienda)
-    const pending = pendingVivo
+    const pending = orders.getPending(ORDERS_GID)
     const bareNum = (text && /^\s*\d+\s*$/.test(text)) ? parseInt(text.trim(), 10) : null
-
-    if (pending && pending.type === 'sin_tipo' && /^\s*otro\s*$/i.test(text || '')) {
-        orders.clearPending(ORDERS_GID)
-        await sock.sendMessage(ORDERS_GID, {
-            text: '📋 Cargá el tipo o el alias en /panel/negocio/tipos/ y volvé a mandar /cerrar.'
-                + '\nLos artículos siguen cargados.',
-        })
-        return
-    }
 
     if (pending && bareNum !== null) {
         if (pending.type === 'conflict') {
@@ -588,15 +376,19 @@ async function handleOrdersMessage(sock, msg) {
                         ? `${DJANGO_URL}/api/negocio/tienda/`
                         : `${DJANGO_URL}/api/negocio/pedido/`
                     const closePayload = closingTienda
-                        ? payloadVentaTienda(sess, 0, idemKey)
-                        : { nombre: sess.cliente.nombre, telefono: sess.cliente.telefono, items: sess.items.map(i => ({ description: i.description, price: i.price, qty: i.qty, costo: i.costo || 0 })), envio: 0, descuento_monto: orders.getDescuento(ORDERS_GID)?.monto || 0, codigo_descuento_id: orders.getDescuento(ORDERS_GID)?.codigoId || null, idem_key: idemKey }
-                    const resPrev = await enviarVentaTienda(
-                        sock, { endpoint: closeEndpoint, payload: closePayload })
-                    if (!resPrev.ok) return   // no se abre sesión nueva sobre una venta sin cerrar
-                    await sock.sendMessage(ORDERS_GID, {
-                        text: `✅ Pedido #${resPrev.data.pedido_id} cerrado — Total: $${resPrev.data.total} MXN`
-                            + avisoSinTipo(resPrev.data.sin_tipo),
-                    })
+                        ? { items: sess.items.map(i => ({ description: i.description, price: i.price, qty: i.qty })), envio: 0 }
+                        : { nombre: sess.cliente.nombre, telefono: sess.cliente.telefono, items: sess.items.map(i => ({ description: i.description, price: i.price, qty: i.qty, costo: i.costo || 0 })), envio: 0, descuento_monto: orders.getDescuento(ORDERS_GID)?.monto || 0, codigo_descuento_id: orders.getDescuento(ORDERS_GID)?.codigoId || null }
+                    try {
+                        const { data } = await axios.post(
+                            closeEndpoint, closePayload,
+                            { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 10000 },
+                        )
+                        await sock.sendMessage(ORDERS_GID, { text: `✅ Pedido #${data.pedido_id} cerrado — Total: $${data.total} MXN` })
+                    } catch (err) {
+                        logger.error({ err: err.message }, 'Error al cerrar pedido anterior (opción 2)')
+                        await sock.sendMessage(ORDERS_GID, { text: '❌ Error al cerrar el pedido anterior. Usa /cerrar manualmente primero.' })
+                        return
+                    }
                 }
                 orders.startSession(ORDERS_GID, nombre, telefono, pending.payload.tipo || 'pedido')
                 await sock.sendMessage(ORDERS_GID, {
@@ -658,56 +450,7 @@ async function handleOrdersMessage(sock, msg) {
             }
             const elegido = clientes[bareNum - 1]
             orders.clearPending(ORDERS_GID)
-            await crearPedidoModa(sock, { nombre: elegido.nombre, telefono: elegido.telefono, cantidad, ganancia, envio, idemKey })
-            return
-        }
-
-        if (pending.type === 'sin_tipo') {
-            const { detalles, opciones, endpoint, envio } = pending.payload
-            if (bareNum < 1 || bareNum > opciones.length) {
-                orders.setPending(ORDERS_GID, 'sin_tipo', pending.payload)
-                await sock.sendMessage(ORDERS_GID, {
-                    text: `⚠️ Responde un número del 1 al ${opciones.length}, o «otro».`,
-                })
-                return
-            }
-            const elegido = opciones[bareNum - 1]
-            // El pending sobrevive hasta que el POST del alias confirme éxito:
-            // si falla y ya lo hubiéramos borrado, el reintento natural del
-            // usuario (teclear el número otra vez) caería en el bloque de
-            // ítem de tienda y agregaría un artículo fantasma de $1.
-            try {
-                await axios.post(
-                    `${DJANGO_URL}/api/negocio/alias/`,
-                    { texto: detalles[0].texto, tipo_id: elegido.tipo_id },
-                    { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 10000 },
-                )
-            } catch (err) {
-                logger.error({ err: err.message }, 'Error al crear el alias')
-                await sock.sendMessage(ORDERS_GID, { text: '❌ No pude guardar el tipo. Intenta de nuevo.' })
-                return
-            }
-            orders.clearPending(ORDERS_GID)
-            await sock.sendMessage(ORDERS_GID, {
-                text: `✅ «${detalles[0].texto}» quedó como ${elegido.nombre} (costo $${elegido.costo}).`,
-            })
-            // Reintento: el payload se arma desde la sesión ACTUAL, no desde
-            // el snapshot del 409 — lo que se cargó mientras el pending
-            // estaba vivo tiene que ir incluido. Si queda otro texto sin
-            // tipo, el servidor vuelve a rechazar con el siguiente y el
-            // pending se rearma solo.
-            const sesionActual = orders.getSession(ORDERS_GID)
-            if (!sesionActual || sesionActual.items.length === 0) {
-                await sock.sendMessage(ORDERS_GID, {
-                    text: '⚠️ La sesión ya no existe o quedó vacía — no se reintentó la venta.',
-                })
-                return
-            }
-            const payload = payloadVentaTienda(sesionActual, envio, idemKey)
-            const res = await enviarVentaTienda(sock, { endpoint, payload })
-            if (!res.ok) return
-            orders.cancelSession(ORDERS_GID)
-            await sock.sendMessage(ORDERS_GID, { text: confirmacionVenta(res.data) })
+            await crearPedidoModa(sock, { nombre: elegido.nombre, telefono: elegido.telefono, cantidad, ganancia, envio })
             return
         }
     }
@@ -772,7 +515,7 @@ async function handleOrdersMessage(sock, msg) {
                 })
                 return
             }
-            await resolveClienteYCrearModa(sock, moda, idemKey)
+            await resolveClienteYCrearModa(sock, moda)
             return
         }
 
@@ -961,7 +704,10 @@ async function handleOrdersMessage(sock, msg) {
             ? `${DJANGO_URL}/api/negocio/tienda/`
             : `${DJANGO_URL}/api/negocio/pedido/`
         const payload = isTienda
-            ? payloadVentaTienda(sess, envio, idemKey)
+            ? {
+                items: sess.items.map(i => ({ description: i.description, price: i.price, qty: i.qty })),
+                envio,
+            }
             : {
                 nombre: sess.cliente.nombre,
                 telefono: sess.cliente.telefono,
@@ -969,14 +715,20 @@ async function handleOrdersMessage(sock, msg) {
                 envio,
                 descuento_monto: orders.getDescuento(ORDERS_GID)?.monto || 0,
                 codigo_descuento_id: orders.getDescuento(ORDERS_GID)?.codigoId || null,
-                idem_key: idemKey,
             }
-        const res = await enviarVentaTienda(sock, { endpoint, payload })
-        if (!res.ok) return          // 409 o error: la sesión queda intacta
-        orders.cancelSession(ORDERS_GID)
-        await sock.sendMessage(ORDERS_GID, {
-            text: confirmacionVenta(res.data) + avisoSinTipo(res.data.sin_tipo),
-        })
+        try {
+            const { data } = await axios.post(
+                endpoint, payload,
+                { headers: { Authorization: `Bearer ${DJANGO_KEY}` }, timeout: 10000 },
+            )
+            orders.cancelSession(ORDERS_GID)
+            await sock.sendMessage(ORDERS_GID, {
+                text: `✅ Pedido #${data.pedido_id} creado — Total: $${data.total} MXN`,
+            })
+        } catch (err) {
+            logger.error({ err: err.message }, 'Error al crear pedido en Django')
+            await sock.sendMessage(ORDERS_GID, { text: '❌ Error al crear el pedido. Intenta de nuevo.' })
+        }
         return
     }
 }
@@ -993,31 +745,18 @@ async function connect() {
         // muerta y mantiene vivo el NAT durante los reenvíos de lotes pesados.
         keepAliveIntervalMs: 20000,
         // Baileys manda presencia 'available' al conectar por default
-        // (Defaults/index.js: markOnlineOnConnect: true → chats.js: sendPresenceUpdate).
+        // (Defaults/index.js: markOnlineOnConnect: true -> chats.js: sendPresenceUpdate).
         // Con la cuenta marcada online desde este dispositivo vinculado, WhatsApp deja
-        // de enviar la notificación push al teléfono: el mensaje llega al chat pero el
-        // teléfono nunca avisa. 'unavailable' devuelve las notificaciones al teléfono
-        // sin afectar la recepción ni el envío del bot.
+        // de enviar la notificacion push al telefono: el mensaje llega al chat pero el
+        // telefono nunca avisa. 'unavailable' devuelve las notificaciones al telefono
+        // sin afectar la recepcion ni el envio del bot.
         markOnlineOnConnect: false,
         getMessage: async (key) => sentMsgCache.get(key?.id),
-        // APAGADO 2026-09-01. Estaba en `true` para sembrar completo el filtro
-        // anti-spam de bienvenida: sin eso WA solo manda un snapshot de unos
-        // pocos chats en messaging-history.set (verificado: 8-13 chats en un
-        // número con muchos más contactos reales) y clientes viejos recibían la
-        // bienvenida de nuevo.
-        //
-        // El costo resultó más caro que el beneficio: con `true`, CADA reconexión
-        // arranca una sincronización completa de historial, y en esta cuenta
-        // ninguna terminaba — 113 desconexiones en 7 días (69 `Stream Errored
-        // (ack)` 500) y un `Timeout in AwaitingInitialSync` detrás de cada
-        // reconexión, sin excepción. Las claves de grupo que los participantes
-        // reparten dentro de esas ventanas se pierden, y el bot se queda sin la
-        // sender key de esos participantes: sus mensajes en un grupo mueren en
-        // `No session found to decrypt message` mientras el privado funciona.
-        //
-        // El sembrado incompleto solo afecta al próximo login por QR, y se paga
-        // con alguna bienvenida repetida. Perder comandos no se paga con nada.
-        syncFullHistory: false,
+        // Sin esto WA solo manda un snapshot de unos pocos chats recientes en
+        // messaging-history.set (verificado: 8-13 chats en un número con muchos
+        // más contactos reales) — el sembrado del filtro anti-spam de bienvenida
+        // quedaba incompleto y clientes viejos recibían la bienvenida de nuevo.
+        syncFullHistory: true,
     })
     currentSock = sock
 
@@ -1082,18 +821,13 @@ async function connect() {
             // fromMe = true cuando el dueño del número manda desde su teléfono personal.
             // Lo permitimos solo en ORDERS_GID para que pueda dar comandos desde su propio número.
             const isOwnerOrdersMsg = msg.key.fromMe && ORDERS_GID && isGroup && jid === ORDERS_GID
-            // Los comandos de promo se disparan desde el propio teléfono, así que
-            // los mensajes propios del Grupo Ryal también tienen que pasar.
-            const isOwnerRyalMsg = msg.key.fromMe && RYAL_GID && isGroup && jid === RYAL_GID
-            if (msg.key.fromMe && !isOwnerOrdersMsg && !isOwnerRyalMsg) continue
+            if (msg.key.fromMe && !isOwnerOrdersMsg) continue
 
             try {
                 if (isGroup && jid === SUPPLIER_GID) {
                     await handleSupplierMessage(sock, msg)
                 } else if (ORDERS_GID && isGroup && jid === ORDERS_GID) {
                     await handleOrdersMessage(sock, msg)
-                } else if (RYAL_GID && isGroup && jid === RYAL_GID) {
-                    await handleRyalMessage(sock, msg)
                 } else if (!isGroup) {
                     await handleClientMessage(sock, msg)
                 }
@@ -1189,4 +923,4 @@ async function main() {
 // tests el módulo se carga sin conectar a WhatsApp.
 if (require.main === module) main()
 
-module.exports = { handleSupplierMessage, handleOrdersMessage, batch, avisoSinTipo, enviarVentaTienda, orders }
+module.exports = { handleSupplierMessage, batch }
