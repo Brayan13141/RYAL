@@ -108,8 +108,14 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .inv-fg-color { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-width: 0;
     border: 1px solid var(--inv-line); border-radius: var(--inv-r); background: var(--inv-raise-2); }
-  .inv-fg-color-foto .inv-fotos-marco { width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: var(--inv-r-sm);
-    font-size: 10.5px; letter-spacing: .4px; text-transform: uppercase; }
+  /* La foto llena el mosaico: el marco es un cuadrado del ancho del mosaico y la imagen va en
+     absoluto sobre él. Con height:100% normal la altura no siempre se resuelve contra un alto
+     salido de aspect-ratio, y una foto no cuadrada quedaba más chica que el mosaico. */
+  .inv-fg-color-foto { width: 100%; }
+  .inv-fg-color-foto .inv-fotos-marco { display: flex; position: relative; width: 100%; height: auto; aspect-ratio: 1 / 1;
+    border-radius: var(--inv-r-sm); font-size: 10.5px; letter-spacing: .4px; text-transform: uppercase; }
+  .inv-fg-color-foto .inv-fotos-marco img { position: absolute; inset: 0; width: 100%; height: 100%;
+    max-width: none; object-fit: cover; }
   .inv-fg-color-nombre { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .inv-fg-color .inv-fg-acciones { justify-content: stretch; max-width: none; flex: initial; }
   .inv-fg-color .inv-fg-acciones > .js-subir-label, .inv-fg-color .inv-fg-acciones > .js-quitar { flex: 1 1 auto; font-size: 12px; }
