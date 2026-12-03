@@ -72,3 +72,14 @@ test('estadoPrincipal: la miniatura del modelo es su portada y explica de qué c
     f.estadoPrincipal({ portada_url: null, portada_color: null, foto_propia: false }),
     { mini: null, leyenda: '', propia: false });
 });
+
+test('contar: cada chip cuenta con el otro filtro y la búsqueda aplicados', () => {
+  assert.deepEqual(f.contar(TODAS, filtro()), {
+    clase: { todos: 4, tenis: 3, gorras: 1 },
+    estado: { todos: 4, sin: 2, con: 2, faltan: 2 },
+  });
+  const n = f.contar(TODAS, filtro({ clase: 'tenis', estado: 'sin' }));
+  assert.deepEqual(n.estado, { todos: 3, sin: 2, con: 1, faltan: 2 });
+  assert.deepEqual(n.clase, { todos: 2, tenis: 2, gorras: 0 });
+  assert.equal(f.contar(TODAS, filtro({ q: 'jordan' })).clase.todos, 1);
+});

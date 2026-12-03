@@ -75,7 +75,7 @@ class PantallaFotosTests(VentaBotBase):
 
     def test_script_con_version(self):
         r = self.client.get(self.url)
-        self.assertContains(r, 'js/inventario_fotos.js?v=20261203')
+        self.assertContains(r, 'js/inventario_fotos.js?v=20261204')
 
     def _consultas(self):
         with CaptureQueriesContext(connection) as ctx:

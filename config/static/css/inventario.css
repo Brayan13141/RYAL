@@ -319,20 +319,6 @@
 .inv-ayuda-nuevo li + li { margin-top: 4px; }
 
 /* Fotos de modelos (inventario/fotos/) */
-.inv-fotos td { vertical-align: middle; }
-.inv-fotos-mini { width: 72px; }
 .inv-fotos-marco { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px;
   border-radius: 8px; background: #1a1a1a; color: var(--inv-mute); font-size: 11px; text-align: center; overflow: hidden; flex: none; }
 .inv-fotos-marco img { width: 100%; height: 100%; object-fit: cover; }
-.inv-fotos-acciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
-.inv-fotos-acciones .js-error { flex-basis: 100%; text-align: right; }
-.inv-fotos .js-error { color: var(--inv-bad); }
-.inv-fotos-colores { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.inv-fotos-color { display: flex; gap: 10px; align-items: flex-start; }
-.inv-fotos-color .btn-sm { margin-top: 4px; }
-.inv-fotos .is-subiendo { opacity: .6; pointer-events: none; }
-@media (max-width: 575.98px) {
-  .inv-fotos-acciones { justify-content: flex-start; }
-  .inv-fotos-acciones .js-error { text-align: left; }
-}
-.inv-fotos-portada { color: var(--inv-gold); }

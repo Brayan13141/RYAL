@@ -1,0 +1,134 @@
+{% comment %}Pantalla Fotos: barra de filtros y cuadrícula de tarjetas. En línea, como _filtros_css.html, para no depender de la caché del navegador. El buscador y el carril de chips son los mismos del Stock.{% endcomment %}
+<style>
+  /* ── Barra de filtros ─────────────────────────────────────────── */
+  .inv-fg-filtros { background: var(--inv-raise); border: 1px solid var(--inv-line); border-radius: var(--inv-r-lg);
+    padding: 14px 16px 10px; margin-bottom: 18px; }
+  .inv-fg-filtros-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+  .inv-fg-filtros-top .inv-buscar { flex: 1 1 280px; }
+
+  .inv-buscar { position: relative; max-width: 460px; }
+  .inv-buscar .bi-search { position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    color: var(--inv-mute); pointer-events: none; }
+  .inv-buscar .form-control { padding-left: 36px; padding-right: 44px; }
+  .inv-buscar input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+  .inv-buscar-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+    border: 0; border-radius: var(--inv-r-sm); background: transparent; color: var(--inv-mute); font-size: 14px; line-height: 1; }
+  .inv-buscar-x:hover { color: var(--inv-ink); background: var(--inv-raise-2); }
+
+  /* Avance: cuántos modelos ya tienen foto. */
+  .inv-fg-avance { flex: 0 1 260px; min-width: 200px; }
+  .inv-fg-avance-txt { font-size: 12.5px; color: var(--inv-mute); margin-bottom: 6px; }
+  .inv-fg-barra { height: 6px; border-radius: 99px; background: var(--inv-line-2); overflow: hidden; }
+  .inv-fg-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--inv-gold);
+    transition: width .3s ease; }
+
+  .inv-fg-grupos { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 14px; padding-top: 12px;
+    border-top: 1px solid var(--inv-line); }
+  .inv-fg-grupo { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+  .inv-fg-grupo-tit { flex: none; font-size: 11.5px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase;
+    color: var(--inv-mute); }
+  .inv-fg-grupo-tit .bi { margin-right: 3px; }
+  .inv-fg-visibles { margin: 8px 0 0; font-size: 12px; color: var(--inv-mute); min-height: 1em; }
+
+  .inv-filtro-carril { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 3px 2px; min-width: 0;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .inv-filtro-carril::-webkit-scrollbar { display: none; }
+  .inv-filtro-carril::after { content: ''; flex: 0 0 32px; }
+  .inv-filtro-carril > .inv-filtro-chip { flex: 0 0 auto; white-space: nowrap; }
+  @media (min-width: 768px) {
+    .inv-filtro-carril { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+    .inv-filtro-carril::after { content: none; }
+  }
+  .inv-filtro-chip:focus-visible { outline: 2px solid var(--inv-gold); outline-offset: 2px; }
+  .inv-filtro-n:empty { display: none; }
+
+  /* Punto de color del estado, el mismo que lleva cada tarjeta. */
+  .inv-fg-punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .inv-fg-punto.is-sin { background: var(--inv-bad); }
+  .inv-fg-punto.is-faltan { background: var(--inv-warn); }
+  .inv-fg-punto.is-con { background: var(--inv-ok); }
+  .inv-filtro-chip.is-on .inv-fg-punto { box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55); }
+
+  @media (max-width: 767.98px) {
+    .inv-fg-filtros { padding: 12px 12px 8px; }
+    .inv-fg-avance { flex-basis: 100%; }
+    .inv-fg-grupo { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+    .inv-fg-grupos { gap: 10px; }
+  }
+
+  /* ── Cuadrícula de modelos ────────────────────────────────────── */
+  .inv-fg { display: grid; gap: 14px; align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+  .inv-fg-card { position: relative; background: var(--inv-raise); border: 1px solid var(--inv-line);
+    border-radius: var(--inv-r-lg); overflow: hidden; min-width: 0; transition: border-color .15s, transform .15s; }
+  .inv-fg-card:hover { border-color: var(--inv-line-2); }
+  .inv-fg-card:focus-within { border-color: rgba(212, 175, 55, .45); }
+
+  .inv-fg-foto { position: relative; aspect-ratio: 1 / 1; background: #0e0e0e; border-bottom: 1px solid var(--inv-line); }
+  .inv-fg-foto .inv-fotos-marco { width: 100%; height: 100%; border-radius: 0; background: transparent;
+    font-size: 12px; letter-spacing: .6px; text-transform: uppercase; }
+  .inv-fg-foto .inv-fotos-marco:not(:has(img)) {
+    background: repeating-linear-gradient(135deg, #121212 0 10px, #151515 10px 20px); color: #5c5a55; }
+
+  /* La etiqueta sale de data-tiene-foto / data-faltan: el JS ya los actualiza al subir o quitar. */
+  .inv-fg-estado { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1.4;
+    background: rgba(10, 10, 10, .78); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    border: 1px solid rgba(255, 255, 255, .08); }
+  .inv-fg-estado::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+  .inv-fg-card[data-tiene-foto="0"] .inv-fg-estado { color: var(--inv-bad); }
+  .inv-fg-card[data-tiene-foto="0"] .inv-fg-estado::before { background: var(--inv-bad); }
+  .inv-fg-card[data-tiene-foto="0"] .inv-fg-estado::after { content: 'Sin foto'; }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="1"] .inv-fg-estado { color: var(--inv-warn); }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="1"] .inv-fg-estado::before { background: var(--inv-warn); }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="1"] .inv-fg-estado::after { content: 'Faltan colores'; }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="0"] .inv-fg-estado { color: var(--inv-ok); }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="0"] .inv-fg-estado::before { background: var(--inv-ok); }
+  .inv-fg-card[data-tiene-foto="1"][data-faltan="0"] .inv-fg-estado::after { content: 'Completo'; }
+
+  .inv-fg-body { padding: 12px 14px 14px; }
+  .inv-fg-nombre { font-family: var(--inv-display); font-weight: 600; font-size: 19px; line-height: 1.1; margin: 0;
+    color: var(--inv-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inv-fg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 5px;
+    font-size: 12px; color: var(--inv-mute); }
+  .inv-fg-meta a { color: var(--inv-mute); }
+  .inv-fg-meta a:hover { color: var(--inv-ink); }
+  .inv-fg-clase { padding: 1px 7px; border-radius: 99px; border: 1px solid var(--inv-line-2); font-size: 11px; }
+  .inv-fg-portada { margin-top: 6px; font-size: 12px; color: var(--inv-gold); }
+
+  .inv-fg-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .inv-fg-acciones .js-subir-label { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; }
+  .inv-fg-acciones .js-error { flex-basis: 100%; color: var(--inv-bad); font-size: 12px; }
+  .inv-fg-acciones .js-error:empty { display: none; }
+
+  .inv-fg-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 0;
+    border-top: 1px solid var(--inv-line); background: transparent; color: var(--inv-mute); font-size: 13px; text-align: left; }
+  .inv-fg-toggle:hover { color: var(--inv-ink); background: var(--inv-raise-2); }
+  .inv-fg-toggle:focus-visible { outline: 2px solid var(--inv-gold); outline-offset: -2px; }
+  .inv-fg-chev { margin-left: auto; transition: transform .15s; }
+  .inv-fg-toggle[aria-expanded="true"] { color: var(--inv-ink); }
+  .inv-fg-toggle[aria-expanded="true"] .inv-fg-chev { transform: rotate(180deg); }
+
+  .inv-fg-colores { display: grid; gap: 8px; padding: 4px 12px 12px; }
+  .inv-fg-color { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: var(--inv-r);
+    background: var(--inv-raise-2); }
+  .inv-fg-color .inv-fotos-marco { width: 52px; height: 52px; font-size: 9.5px; line-height: 1.1;
+    border: 1px dashed #333; }
+  .inv-fg-color .inv-fotos-marco:has(img) { border: 0; }
+  .inv-fg-color-body { min-width: 0; flex: 1; }
+  .inv-fg-color-nombre { font-size: 13px; font-weight: 600; }
+  .inv-fg-color .inv-fg-acciones { margin-top: 6px; }
+
+  .inv-fg .is-subiendo { opacity: .6; pointer-events: none; }
+
+  /* Teléfono: dos columnas; los botones a lo ancho de la tarjeta. */
+  @media (max-width: 575.98px) {
+    .inv-fg { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .inv-fg-body { padding: 10px; }
+    .inv-fg-nombre { font-size: 16px; }
+    .inv-fg-acciones .btn-sm, .inv-fg-acciones .js-subir-label { flex: 1 1 100%; font-size: 12px; }
+    .inv-fg-estado { top: 6px; left: 6px; font-size: 10px; }
+    .inv-fg-color { flex-direction: column; }
+  }
+</style>

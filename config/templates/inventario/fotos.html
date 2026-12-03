@@ -2,6 +2,11 @@
 {% load static %}
 {% block title %}Fotos{% endblock %}
 
+{% block inv_css %}
+{% include "inventario/_filtros_css.html" %}
+{% include "inventario/_fotos_css.html" %}
+{% endblock %}
+
 {% block inv_content %}
 {% csrf_token %}
 <div class="inv-head">
@@ -22,64 +27,76 @@
 </details>
 
 {% if filas %}
-<div class="mb-3">
-  <div class="inv-buscar">
-    <i class="bi bi-search" aria-hidden="true"></i>
-    <input type="search" class="form-control js-buscar" placeholder="Buscar modelo…" autocomplete="off" aria-label="Buscar modelo">
-  </div>
-  <div class="inv-filtro-linea" role="group" aria-label="Filtrar por clase">
-    <span class="small inv-muted"><i class="bi bi-tags"></i> Clase</span>
-    <div class="inv-filtro-carril">
-      <button type="button" class="inv-filtro-chip is-on" data-filtro="clase" data-valor="todos" aria-pressed="true">Todos</button>
-      <button type="button" class="inv-filtro-chip" data-filtro="clase" data-valor="tenis" aria-pressed="false">Tenis</button>
-      <button type="button" class="inv-filtro-chip" data-filtro="clase" data-valor="gorras" aria-pressed="false">Gorras</button>
+<section class="inv-fg-filtros" aria-label="Filtros">
+  <div class="inv-fg-filtros-top">
+    <div class="inv-buscar">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input type="search" class="form-control js-buscar" placeholder="Buscar modelo…" autocomplete="off" aria-label="Buscar modelo">
+      <button type="button" class="inv-buscar-x js-limpiar" aria-label="Borrar la búsqueda y los filtros" hidden>✕</button>
+    </div>
+    <div class="inv-fg-avance">
+      <div class="inv-fg-avance-txt"><span class="js-contador" data-total="{{ total }}" data-con="{{ con_foto }}">{{ con_foto }} de {{ total }} modelos con foto</span></div>
+      <div class="inv-fg-barra" aria-hidden="true"><span class="js-barra" style="width: {% widthratio con_foto total 100 %}%"></span></div>
     </div>
   </div>
-  <div class="inv-filtro-linea" role="group" aria-label="Filtrar por foto">
-    <span class="small inv-muted"><i class="bi bi-image"></i> Foto</span>
-    <div class="inv-filtro-carril">
-      <button type="button" class="inv-filtro-chip is-on" data-filtro="estado" data-valor="todos" aria-pressed="true">Todos</button>
-      <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="sin" aria-pressed="false">Sin foto</button>
-      <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="con" aria-pressed="false">Con foto</button>
-      <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="faltan" aria-pressed="false">Faltan colores</button>
+  <div class="inv-fg-grupos">
+    <div class="inv-fg-grupo" role="group" aria-label="Filtrar por clase">
+      <span class="inv-fg-grupo-tit"><i class="bi bi-tags"></i> Clase</span>
+      <div class="inv-filtro-carril">
+        <button type="button" class="inv-filtro-chip is-on" data-filtro="clase" data-valor="todos" aria-pressed="true">Todos <span class="inv-filtro-n js-n"></span></button>
+        <button type="button" class="inv-filtro-chip" data-filtro="clase" data-valor="tenis" aria-pressed="false">Tenis <span class="inv-filtro-n js-n"></span></button>
+        <button type="button" class="inv-filtro-chip" data-filtro="clase" data-valor="gorras" aria-pressed="false">Gorras <span class="inv-filtro-n js-n"></span></button>
+      </div>
+    </div>
+    <div class="inv-fg-grupo" role="group" aria-label="Filtrar por foto">
+      <span class="inv-fg-grupo-tit"><i class="bi bi-image"></i> Foto</span>
+      <div class="inv-filtro-carril">
+        <button type="button" class="inv-filtro-chip is-on" data-filtro="estado" data-valor="todos" aria-pressed="true">Todos <span class="inv-filtro-n js-n"></span></button>
+        <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="sin" aria-pressed="false"><i class="inv-fg-punto is-sin" aria-hidden="true"></i>Sin foto <span class="inv-filtro-n js-n"></span></button>
+        <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="faltan" aria-pressed="false"><i class="inv-fg-punto is-faltan" aria-hidden="true"></i>Faltan colores <span class="inv-filtro-n js-n"></span></button>
+        <button type="button" class="inv-filtro-chip" data-filtro="estado" data-valor="con" aria-pressed="false"><i class="inv-fg-punto is-con" aria-hidden="true"></i>Con foto <span class="inv-filtro-n js-n"></span></button>
+      </div>
     </div>
   </div>
-  <p class="small inv-muted mt-2 mb-0"><span class="js-contador" data-total="{{ total }}" data-con="{{ con_foto }}">{{ con_foto }} de {{ total }} modelos con foto</span> · <span class="js-visibles"></span></p>
-</div>
+  <p class="inv-fg-visibles js-visibles" aria-live="polite"></p>
+</section>
 
-<div class="inv-table-wrap">
-  <table class="inv-table inv-fotos">
-    {% for f in filas %}
-    <tbody class="js-foto-modelo" data-clase="{{ f.r.clase }}" data-nombre="{{ f.tipo.nombre }}" data-tiene-foto="{{ f.r.tiene_foto|yesno:'1,0' }}" data-faltan="{{ f.r.faltan_colores|yesno:'1,0' }}" data-subir="{% url 'inventario:foto_subir' f.tipo.pk %}" data-quitar="{% url 'inventario:foto_quitar' f.tipo.pk %}">
-      <tr class="js-foto-bloque">
-        <td class="inv-fotos-mini">{% include "inventario/_foto_mini.html" with url=f.r.portada_url %}</td>
-        <td><strong>{{ f.tipo.nombre }}</strong><div class="small inv-muted">{% if f.r.clase == 'gorras' %}Gorras{% else %}Tenis{% endif %}</div><div class="small inv-fotos-portada js-portada"{% if not f.r.portada_color %} hidden{% endif %}>Usa la foto de {{ f.r.portada_color }}</div></td>
-        <td class="small">{% if f.r.colores_total %}<span class="js-conteo">{{ f.r.colores_con_foto }}/{{ f.r.colores_total }} colores</span>{% else %}<a href="{% url 'inventario:catalogos' %}?tab=colores&amp;modelo={{ f.tipo.pk }}#colores-modelo" class="inv-muted">Sin colores</a>{% endif %}</td>
-        <td class="inv-fotos-acciones">
+<div class="inv-fg">
+  {% for f in filas %}
+  <article class="inv-fg-card js-foto-modelo" data-clase="{{ f.r.clase }}" data-nombre="{{ f.tipo.nombre }}" data-tiene-foto="{{ f.r.tiene_foto|yesno:'1,0' }}" data-faltan="{{ f.r.faltan_colores|yesno:'1,0' }}" data-subir="{% url 'inventario:foto_subir' f.tipo.pk %}" data-quitar="{% url 'inventario:foto_quitar' f.tipo.pk %}">
+    <div class="inv-fg-principal js-foto-bloque">
+      <div class="inv-fg-foto">
+        {% include "inventario/_foto_mini.html" with url=f.r.portada_url %}
+        <span class="inv-fg-estado" aria-hidden="true"></span>
+      </div>
+      <div class="inv-fg-body">
+        <h2 class="inv-fg-nombre" title="{{ f.tipo.nombre }}">{{ f.tipo.nombre }}</h2>
+        <div class="inv-fg-meta">
+          <span class="inv-fg-clase">{% if f.r.clase == 'gorras' %}Gorras{% else %}Tenis{% endif %}</span>
+          {% if f.r.colores_total %}<span class="js-conteo">{{ f.r.colores_con_foto }}/{{ f.r.colores_total }} colores</span>{% else %}<a href="{% url 'inventario:catalogos' %}?tab=colores&amp;modelo={{ f.tipo.pk }}#colores-modelo">Sin colores</a>{% endif %}
+        </div>
+        <div class="inv-fg-portada js-portada"{% if not f.r.portada_color %} hidden{% endif %}>Usa la foto de {{ f.r.portada_color }}</div>
+        <div class="inv-fg-acciones">
           {% include "inventario/_foto_acciones.html" with url=f.url subir="Subir foto del modelo" %}
-          {% if f.colores %}<button type="button" class="inv-btn-ghost btn-sm js-colores" aria-expanded="false"><i class="bi bi-palette"></i> Colores</button>{% endif %}
-        </td>
-      </tr>
-      {% if f.colores %}
-      <tr class="js-colores-fila" hidden>
-        <td colspan="4">
-          <div class="inv-fotos-colores">
-            {% for c in f.colores %}
-            <div class="inv-fotos-color js-foto-bloque" data-color="{{ c.color.pk }}">
-              {% include "inventario/_foto_mini.html" with url=c.url %}
-              <div>
-                <div class="small"><strong>{{ c.color.nombre|capfirst }}</strong></div>
-                {% include "inventario/_foto_acciones.html" with url=c.url %}
-              </div>
-            </div>
-            {% endfor %}
-          </div>
-        </td>
-      </tr>
-      {% endif %}
-    </tbody>
-    {% endfor %}
-  </table>
+        </div>
+      </div>
+    </div>
+    {% if f.colores %}
+    <button type="button" class="inv-fg-toggle js-colores" aria-expanded="false"><i class="bi bi-palette"></i> Fotos por color <i class="bi bi-chevron-down inv-fg-chev" aria-hidden="true"></i></button>
+    <div class="inv-fg-colores js-colores-fila" hidden>
+      {% for c in f.colores %}
+      <div class="inv-fg-color js-foto-bloque" data-color="{{ c.color.pk }}">
+        {% include "inventario/_foto_mini.html" with url=c.url %}
+        <div class="inv-fg-color-body">
+          <div class="inv-fg-color-nombre">{{ c.color.nombre|capfirst }}</div>
+          <div class="inv-fg-acciones">{% include "inventario/_foto_acciones.html" with url=c.url %}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
 </div>
 <p class="inv-muted mt-3 js-vacio" hidden>Ningún modelo cumple los filtros.</p>
 {% else %}
@@ -88,5 +105,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/inventario_fotos.js' %}?v=20261203"></script>
+<script src="{% static 'js/inventario_fotos.js' %}?v=20261204"></script>
 {% endblock %}

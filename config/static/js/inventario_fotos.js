@@ -24,6 +24,20 @@
     return !q || normalizar(fila.nombre).indexOf(q) !== -1;
   }
 
+  // Cuántas filas daría cada chip si se eligiera, con el resto del filtro igual (la otra
+  // familia de chips y la búsqueda). {clase: {todos, tenis, gorras}, estado: {...}}.
+  function contar(filas, filtro) {
+    var out = { clase: {}, estado: {} };
+    [['clase', CLASES], ['estado', ESTADOS]].forEach(function (par) {
+      par[1].forEach(function (valor) {
+        var f = Object.assign({}, filtro);
+        f[par[0]] = valor;
+        out[par[0]][valor] = filas.filter(function (x) { return pasa(x, f); }).length;
+      });
+    });
+    return out;
+  }
+
   function leerFiltro(search) {
     var p = new URLSearchParams(search || '');
     var clase = p.get('clase'), estado = p.get('estado');
@@ -60,7 +74,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { normalizar: normalizar, pasa: pasa, leerFiltro: leerFiltro,
+    module.exports = { normalizar: normalizar, pasa: pasa, contar: contar, leerFiltro: leerFiltro,
                        escribirFiltro: escribirFiltro, errorDeRespuesta: errorDeRespuesta,
                        estadoPrincipal: estadoPrincipal };
     return;
@@ -73,6 +87,8 @@
   var contador = document.querySelector('.js-contador');
   var visibles = document.querySelector('.js-visibles');
   var vacio = document.querySelector('.js-vacio');
+  var barra = document.querySelector('.js-barra');
+  var limpiar = document.querySelector('.js-limpiar');
   var csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
   var filtro = leerFiltro(location.search);
   var tocadas = new Set();
@@ -83,11 +99,15 @@
   }
 
   function pintarChips() {
+    var n = contar(modelos.map(datos), filtro);
     document.querySelectorAll('[data-filtro]').forEach(function (b) {
       var on = filtro[b.dataset.filtro] === b.dataset.valor;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var cifra = b.querySelector('.js-n');
+      if (cifra) cifra.textContent = n[b.dataset.filtro][b.dataset.valor];
     });
+    if (limpiar) limpiar.hidden = !escribirFiltro(filtro);
   }
 
   function aplicar() {
@@ -111,7 +131,9 @@
   function actualizarContador() {
     if (!contador) return;
     var con = modelos.filter(function (tb) { return tb.dataset.tieneFoto === '1'; }).length;
-    contador.textContent = con + ' de ' + contador.dataset.total + ' modelos con foto';
+    var total = Number(contador.dataset.total) || 0;
+    contador.textContent = con + ' de ' + total + ' modelos con foto';
+    if (barra) barra.style.width = (total ? Math.round(con * 100 / total) : 0) + '%';
   }
 
   function pintarBloque(bloque, url, propia) {
@@ -145,6 +167,7 @@
     if (conteo) conteo.textContent = j.colores_con_foto + '/' + j.colores_total + ' colores';
     tocadas.add(tb);
     actualizarContador();
+    pintarChips();
     aplicar();
   }
 
@@ -215,6 +238,13 @@
     buscar.value = filtro.q;
     buscar.addEventListener('input', function () {
       filtro.q = buscar.value;
+      cambiarFiltro();
+    });
+  }
+  if (limpiar) {
+    limpiar.addEventListener('click', function () {
+      filtro = { clase: 'todos', estado: 'todos', q: '' };
+      if (buscar) { buscar.value = ''; buscar.focus(); }
       cambiarFiltro();
     });
   }
