@@ -796,6 +796,16 @@ class TipoArticulo(models.Model):
     def keywords_list(self) -> list[str]:
         return [kw.strip() for kw in self.keywords.split(',') if kw.strip()]
 
+    def texto_buscable(self) -> str:
+        """Lo que encuentra el buscador de /panel/negocio/tipos/: nombre, keywords, prefijo,
+        nombre del padre y textos de alias. Sin normalizar (lo hace negocio_tipos.js).
+        Usa `self.alias.all()` para aprovechar un prefetch_related('alias')."""
+        partes = [self.nombre, *self.keywords_list, self.prefijo or '']
+        if self.padre_id:
+            partes.append(self.padre.nombre)
+        partes.extend(a.texto for a in self.alias.all())
+        return ' '.join(p for p in partes if p)
+
 
 class AliasTexto(models.Model):
     """Texto de venta EXACTO → TipoArticulo.

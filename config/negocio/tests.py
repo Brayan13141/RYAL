@@ -1840,6 +1840,73 @@ class TiposListAvisoTests(TestCase):
         self.assertEqual(res.context['sin_tipo_piezas'], 4)
 
 
+class TiposListFiltrosTests(TestCase):
+    """Cada tarjeta lleva lo que el buscador y los chips de negocio_tipos.js necesitan."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('tf', password='x', is_staff=True))
+        self.base = TipoArticulo.objects.create(nombre='Jordan 4', keywords='jordan 4', costo=Decimal('900'),
+                                                usa_tallas=True, prefijo='JD4')
+        self.var = TipoArticulo.objects.create(nombre='Jordan 4 A', keywords='jordan 4 aereo', costo=Decimal('950'),
+                                               padre=self.base, via='aereo', usa_tallas=True)
+        self.moda = TipoArticulo.objects.create(nombre='MODA IA', keywords='moda', costo=Decimal('0'))
+        AliasTexto.objects.create(texto='jordan', tipo=self.base)
+
+    def _get(self):
+        return self.client.get('/panel/negocio/tipos/')
+
+    def _tarjeta(self, res, pk):
+        import re
+        m = re.search(r'<div[^>]*\bdata-pk="%d"[^>]*>' % pk, res.content.decode())
+        self.assertIsNotNone(m, 'no hay tarjeta para pk=%d' % pk)
+        return m.group(0)
+
+    def test_tarjeta_trae_los_datos_del_filtro(self):
+        res = self._get()
+        base, var, moda = (self._tarjeta(res, t.pk) for t in (self.base, self.var, self.moda))
+        for attr in ('data-clase="base"', 'data-stock="talla"', 'data-sinfoto="1"', 'data-costo0="0"'):
+            self.assertIn(attr, base)
+        for attr in ('data-clase="variante"', 'data-via="aereo"', 'data-sinfoto="0"'):
+            self.assertIn(attr, var)
+        for attr in ('data-stock="costo"', 'data-costo0="1"'):
+            self.assertIn(attr, moda)
+
+    def test_data_buscar_incluye_keywords_prefijo_padre_y_alias(self):
+        import re
+        res = self._get()
+        buscar = lambda t: re.search(r'data-buscar="([^"]*)"', self._tarjeta(res, t.pk)).group(1)
+        for parte in ('jordan 4', 'JD4', 'jordan'):
+            self.assertIn(parte, buscar(self.base))
+        self.assertIn('Jordan 4', buscar(self.var))
+
+    def test_data_buscar_escapa_comillas(self):
+        AliasTexto.objects.create(texto='bolsa "coach" <cc>', tipo=self.moda)
+        res = self._get()
+        tarjeta = self._tarjeta(res, self.moda.pk)
+        self.assertIn('bolsa &quot;coach&quot; &lt;cc&gt;', tarjeta)
+        self.assertNotIn('"coach"', tarjeta)
+
+    def test_barra_de_filtros_presente(self):
+        res = self._get()
+        self.assertContains(res, 'id="tp-buscar"')
+        self.assertContains(res, 'data-grupo="pend" data-valor="costo0"')
+        self.assertContains(res, 'Mostrando 3 de 3 tipos')
+
+    def test_no_hace_una_consulta_por_alias(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        self._get()  # calienta las cachés de la primera petición (sesión, sitio, permisos)
+        with CaptureQueriesContext(connection) as antes:
+            self._get()
+        for i in range(10):
+            t = TipoArticulo.objects.create(nombre=f'Extra {i}', keywords=f'extra{i}', costo=Decimal('1'))
+            AliasTexto.objects.create(texto=f'alias extra {i}', tipo=t)
+            CodigoDescuento.objects.create(codigo=f'EXTRA{i}', tipo_articulo=t, descuento=Decimal('10'))
+        with CaptureQueriesContext(connection) as despues:
+            self._get()
+        self.assertEqual(len(despues), len(antes))
+
+
 class AsignarKeywordTests(TestCase):
     """Asignar desde el aviso el texto suelto a un tipo, como keyword.
 

@@ -11,6 +11,10 @@
 (function () {
   'use strict';
 
+  // Funciones de texto compartidas con Tipos de artículo (ryal_texto.js).
+  var T = (typeof module !== 'undefined' && module.exports) ? require('./ryal_texto.js') : window.RyalTexto;
+  var normalizar = T.normalizar, distancia = T.distancia, sugerir = T.sugerir;
+
   var DIMS = ['modelo', 'talla', 'color', 'via'];
   var VIAS = [['aereo', 'A'], ['maritimo', 'M'], ['nacional', 'N']];
 
@@ -56,12 +60,6 @@
     var partes = [], n = 0;
     VIAS.forEach(function (v) { if (porVia[v[0]]) { n++; partes.push([v[1], porVia[v[0]]]); } });
     return partes.map(function (p) { return n === 1 ? p[0] : p[0] + p[1]; }).join(' ');
-  }
-
-  // Minúsculas, sin acentos, sin espacios repetidos ni en los extremos.
-  function normalizar(s) {
-    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().split(/\s+/).filter(Boolean).join(' ');
   }
 
   var PALABRAS_VIA = { aereo: 'aereo', avion: 'aereo', maritimo: 'maritimo', barco: 'maritimo', nacional: 'nacional' };
@@ -122,58 +120,6 @@
     res.sobraPos = [];  // posición de cada palabra de `sobra` entre las palabras del texto
     palabras.forEach(function (p, i) { if (!usada[i]) { res.sobra.push(p); res.sobraPos.push(i); } });
     return res;
-  }
-
-  // Distancia de edición entre dos palabras; cambiar dos letras vecinas de lugar cuenta 1.
-  function distancia(a, b) {
-    var d = [], i, j;
-    for (i = 0; i <= a.length; i++) { d[i] = [i]; }
-    for (j = 0; j <= b.length; j++) d[0][j] = j;
-    for (i = 1; i <= a.length; i++) {
-      for (j = 1; j <= b.length; j++) {
-        var costo = a[i - 1] === b[j - 1] ? 0 : 1;
-        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + costo);
-        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-        }
-      }
-    }
-    return d[a.length][b.length];
-  }
-
-  function esNumero(p) { return /^\d+(?:\.\d+)?$/.test(p); }
-
-  // Qué tanto se parece la palabra escrita `s` a la palabra del nombre `w`:
-  // 3 igual · 2 prefijo (≥2 letras) · 1 error de dedo (≥4 letras) · 0 nada. Números: solo iguales.
-  function parecido(s, w) {
-    if (s === w) return 3;
-    if (esNumero(s) || esNumero(w)) return 0;
-    if (s.length >= 2 && w.indexOf(s) === 0) return 2;
-    if (s.length >= 4 && distancia(s, w) <= (s.length >= 7 ? 2 : 1)) return 1;
-    return 0;
-  }
-
-  // Modelos que podrían ser lo que no se entendió (`sobra`). Solo los que tienen pares
-  // (`conPares`) y no están prendidos; máximo 5, los más parecidos y con más pares primero.
-  // `usadas`: índices de `sobra` que aportaron, para reemplazarlos al elegir.
-  function sugerir(sobra, modelos, conPares, prendidos) {
-    var res = [];
-    (modelos || []).forEach(function (m, idx) {
-      if (!conPares[m.clave] || (prendidos && prendidos[m.clave])) return;
-      var ws = normalizar(m.nombre).split(' ').filter(Boolean);
-      var puntos = 0, usadas = [], conLetras = false;
-      sobra.forEach(function (s, k) {
-        var mejor = 0;
-        ws.forEach(function (w) { mejor = Math.max(mejor, parecido(s, w)); });
-        if (!mejor) return;
-        puntos += mejor;
-        usadas.push(k);
-        if (!esNumero(s)) conLetras = true;
-      });
-      if (conLetras) res.push({ clave: m.clave, nombre: m.nombre, n: conPares[m.clave], usadas: usadas, p: puntos, i: idx });
-    });
-    res.sort(function (a, b) { return (b.p - a.p) || (b.n - a.n) || (a.i - b.i); });
-    return res.slice(0, 5).map(function (r) { return { clave: r.clave, nombre: r.nombre, n: r.n, usadas: r.usadas }; });
   }
 
   // Suma a `posiciones` las palabras pegadas a ellas que ya son parte de `nombre`: con

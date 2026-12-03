@@ -1,4 +1,5 @@
 {% extends "panel/base_panel.html" %}
+{% load static %}
 {% block title %}Tipos de artículo{% endblock %}
 
 {% block content %}
@@ -221,14 +222,75 @@
 </div>
 
 {% if tipos %}
-<div class="row g-3">
+<section class="tp-filtros" aria-label="Buscar y filtrar tipos">
+  <div class="tp-buscar">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input type="search" id="tp-buscar" class="form-control" autocomplete="off"
+           placeholder="Buscar: nombre, keyword, prefijo o alias" aria-label="Buscar tipo por nombre, keyword, prefijo o alias">
+    <button type="button" id="tp-buscar-x" class="tp-buscar-x" aria-label="Borrar la búsqueda" hidden>✕</button>
+  </div>
+
+  <div class="tp-linea" role="group" aria-label="Filtrar por tipo">
+    <span class="tp-etq">Tipo</span>
+    <div class="tp-carril">
+      <button type="button" class="tp-chip" data-grupo="clase" data-valor="base" aria-pressed="false"><i class="bi bi-box" aria-hidden="true"></i>Base <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip" data-grupo="clase" data-valor="variante" aria-pressed="false"><i class="bi bi-diagram-2" aria-hidden="true"></i>Variante <span class="tp-chip-n"></span></button>
+    </div>
+  </div>
+  <div class="tp-linea" role="group" aria-label="Filtrar por vía">
+    <span class="tp-etq">Vía</span>
+    <div class="tp-carril">
+      <button type="button" class="tp-chip" data-grupo="via" data-valor="aereo" aria-pressed="false"><i class="bi bi-airplane" aria-hidden="true"></i>Aéreo <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip" data-grupo="via" data-valor="maritimo" aria-pressed="false"><i class="bi bi-water" aria-hidden="true"></i>Marítimo <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip" data-grupo="via" data-valor="nacional" aria-pressed="false"><i class="bi bi-truck" aria-hidden="true"></i>Nacional <span class="tp-chip-n"></span></button>
+    </div>
+  </div>
+  <div class="tp-linea" role="group" aria-label="Filtrar por forma de stock">
+    <span class="tp-etq">Stock</span>
+    <div class="tp-carril">
+      <button type="button" class="tp-chip" data-grupo="stock" data-valor="talla" aria-pressed="false"><i class="bi bi-rulers" aria-hidden="true"></i>Por talla <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip" data-grupo="stock" data-valor="cantidad" aria-pressed="false"><i class="bi bi-123" aria-hidden="true"></i>Por cantidad <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip" data-grupo="stock" data-valor="costo" aria-pressed="false"><i class="bi bi-cash-coin" aria-hidden="true"></i>Solo costo <span class="tp-chip-n"></span></button>
+    </div>
+  </div>
+  <div class="tp-linea" role="group" aria-label="Filtrar por pendientes">
+    <span class="tp-etq">Pendientes</span>
+    <div class="tp-carril">
+      <button type="button" class="tp-chip is-aviso" data-grupo="pend" data-valor="sinfoto" aria-pressed="false"><i class="bi bi-image" aria-hidden="true"></i>Sin foto <span class="tp-chip-n"></span></button>
+      <button type="button" class="tp-chip is-aviso" data-grupo="pend" data-valor="costo0" aria-pressed="false"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Costo $0 <span class="tp-chip-n"></span></button>
+    </div>
+  </div>
+
+  <div class="tp-pie">
+    <span id="tp-contador" aria-live="polite">Mostrando {{ total_tipos }} de {{ total_tipos }} tipos</span>
+    <button type="button" id="tp-limpiar" class="tp-limpiar" hidden><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Limpiar filtros</button>
+  </div>
+</section>
+
+<div id="tp-vacio" class="tp-vacio" hidden>
+  <i class="bi bi-search" aria-hidden="true"></i>
+  <p class="mb-1">Ningún tipo coincide.</p>
+  <p class="small mb-0">Prueba con menos palabras o apaga algún filtro.</p>
+  <div id="tp-sugerencias-caja" class="tp-sugerencias" hidden>
+    <div class="tp-etq">¿Buscas?</div>
+    <ul id="tp-sugerencias" role="listbox" aria-label="Tipos parecidos"></ul>
+  </div>
+</div>
+
+<div class="row g-3" id="tp-tarjetas">
   {% for tipo in tipos %}
-  <div class="col-12 col-md-6 col-xl-4">
-    <div style="background:var(--ps);border:1px solid var(--pl);border-radius:10px;padding:16px 18px;">
+  <div class="col-12 col-md-6 col-xl-4 js-tipo" data-pk="{{ tipo.pk }}" data-nombre="{{ tipo.nombre }}"
+       data-buscar="{{ tipo.texto_buscable }}"
+       data-clase="{% if tipo.padre_id %}variante{% else %}base{% endif %}"
+       data-via="{{ tipo.via|default:'' }}"
+       data-stock="{% if tipo.usa_tallas %}talla{% elif tipo.stock_por_cantidad %}cantidad{% else %}costo{% endif %}"
+       data-sinfoto="{% if not tipo.padre_id and not tipo.foto %}1{% else %}0{% endif %}"
+       data-costo0="{% if tipo.costo == 0 %}1{% else %}0{% endif %}">
+    <div style="background:var(--ps);border:1px solid var(--pl);border-radius:10px;padding:16px 18px;height:100%;">
 
       <div class="d-flex justify-content-between align-items-start mb-2">
         <span style="font-size:15px;font-weight:600;color:var(--pt)">{{ tipo.nombre }}</span>
-        {% with n=tipo.codigos.count %}
+        {% with n=tipo.n_codigos %}
         {% if n %}
         <span style="background:rgba(212,175,55,.15);color:var(--pg);font-size:11px;font-weight:600;
                      padding:2px 8px;border-radius:20px;white-space:nowrap">
@@ -240,8 +302,7 @@
 
       <div class="mb-3 d-flex flex-wrap gap-1">
         {% for kw in tipo.keywords_list %}
-        <span style="background:var(--pl);color:var(--pm);font-size:11px;
-                     padding:2px 7px;border-radius:4px;font-family:monospace">{{ kw }}</span>
+        <span class="tp-kw">{{ kw }}</span>
         {% endfor %}
       </div>
 
@@ -281,4 +342,80 @@
   <p class="small">Crea un tipo para que el bot calcule ganancias con <code>/venta</code>.</p>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_css %}
+{% comment %}Buscador y filtros de tipos. En línea (como inventario/_filtros_css.html) para no depender de la caché del navegador.{% endcomment %}
+<style>
+  .tp-filtros { background: var(--ps); border: 1px solid var(--pl); border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; }
+  .tp-buscar { position: relative; max-width: 560px; }
+  .tp-buscar .bi-search { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--pm); pointer-events: none; }
+  .tp-buscar .form-control { padding: 9px 44px 9px 38px; background: #0b0b0b; border: 1px solid #2a2a2a; color: var(--pt);
+    border-radius: 8px; font-size: 14px; transition: border-color .12s, box-shadow .12s; }
+  .tp-buscar .form-control::placeholder { color: #5c5c5c; }
+  .tp-buscar .form-control:focus { background: #0b0b0b; color: var(--pt); border-color: var(--pg); box-shadow: 0 0 0 2px rgba(212,175,55,.35); }
+  .tp-buscar input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+  .tp-buscar-x { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0;
+    border-radius: 6px; background: transparent; color: var(--pm); font-size: 14px; line-height: 1; }
+  .tp-buscar-x:hover { color: var(--pt); background: var(--pl); }
+
+  .tp-linea { margin-top: 14px; min-width: 0; }
+  .tp-etq { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--pm); }
+  /* Teléfono: carril que se desliza de lado, con el borde desvanecido. */
+  .tp-carril { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 3px 2px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .tp-carril::-webkit-scrollbar { display: none; }
+  .tp-carril::after { content: ''; flex: 0 0 24px; }
+  @media (min-width: 768px) {
+    .tp-linea { display: flex; align-items: center; gap: 14px; }
+    .tp-etq { flex: 0 0 92px; margin-bottom: 0; }
+    .tp-carril { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+    .tp-carril::after { content: none; }
+  }
+
+  .tp-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px;
+    border: 1px solid #2a2a2a; background: transparent; color: var(--pt); font-size: 13px; line-height: 1.2; white-space: nowrap;
+    cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
+  .tp-chip > .bi { font-size: 13px; color: var(--pm); transition: color .12s; }
+  .tp-chip:hover { border-color: #4a4a4a; background: rgba(255,255,255,.02); }
+  .tp-chip:focus-visible { outline: 2px solid var(--pg); outline-offset: 2px; }
+  .tp-chip.is-on { background: rgba(212,175,55,.15); border-color: var(--pg); color: var(--pg); font-weight: 600; }
+  .tp-chip.is-on > .bi { color: var(--pg); }
+  .tp-chip.is-vacio:not(.is-on) { opacity: .45; }
+  .tp-chip-n { min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--pl); color: var(--pm);
+    font-size: 11px; font-weight: 600; text-align: center; }
+  .tp-chip-n:empty { display: none; }
+  .tp-chip.is-on .tp-chip-n { background: rgba(212,175,55,.25); color: var(--pg); }
+  .tp-chip.is-aviso > .bi { color: #e0a800; }
+  .tp-chip.is-aviso.is-on { background: rgba(224,168,0,.12); border-color: #e0a800; color: #e0a800; }
+  .tp-chip.is-aviso.is-on .tp-chip-n { background: rgba(224,168,0,.22); color: #e0a800; }
+
+  .tp-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding-top: 12px;
+    border-top: 1px solid var(--pl); }
+  #tp-contador { font-size: 12.5px; color: var(--pm); }
+  .tp-limpiar { border: 0; background: transparent; color: var(--pg); font-size: 12.5px; font-weight: 600; padding: 2px 4px; border-radius: 6px; }
+  .tp-limpiar:hover { text-decoration: underline; }
+  .tp-limpiar:focus-visible { outline: 2px solid var(--pg); outline-offset: 2px; }
+
+  .tp-vacio { text-align: center; padding: 40px 0 28px; color: var(--pm); }
+  .tp-vacio > .bi { font-size: 2rem; display: block; margin-bottom: 12px; opacity: .4; }
+  .tp-sugerencias { max-width: 420px; margin: 18px auto 0; padding: 10px; text-align: left; border: 1px solid var(--pl);
+    border-radius: 10px; background: var(--ps); }
+  .tp-sugerencias .tp-etq { padding: 0 6px; }
+  .tp-sugerencias ul { list-style: none; margin: 0; padding: 0; }
+  .tp-sugerencias li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px;
+    border: 1px solid transparent; border-radius: 8px; cursor: pointer; color: var(--pt); font-size: 13.5px; }
+  .tp-sugerencias li::after { content: '\2192'; color: var(--pm); }
+  .tp-sugerencias li:hover, .tp-sugerencias li.is-activa { border-color: var(--pg); background: var(--pl); }
+  .tp-sugerencias li:hover::after, .tp-sugerencias li.is-activa::after { color: var(--pg); }
+
+  .tp-kw { background: var(--pl); color: var(--pm); font-size: 11px; padding: 2px 7px; border-radius: 4px; font-family: monospace;
+    transition: background .12s, color .12s, box-shadow .12s; }
+  .tp-kw.is-hit { background: rgba(212,175,55,.18); color: var(--pg); box-shadow: inset 0 0 0 1px rgba(212,175,55,.5); }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/ryal_texto.js' %}?v=20261202"></script>
+<script src="{% static 'js/negocio_tipos.js' %}?v=20261202"></script>
 {% endblock %}

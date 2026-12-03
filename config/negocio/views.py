@@ -673,10 +673,16 @@ def tipos_list(request):
     from .models import TextoSinTipoRevisado
     from .services import textos_sin_tipo
 
-    tipos = TipoArticulo.objects.all()
+    from django.db.models import Count
+
+    # select/prefetch/annotate: las tarjetas leen padre, alias y número de códigos;
+    # sin esto cada tarjeta hacía sus propias consultas.
+    tipos = list(TipoArticulo.objects.select_related('padre').prefetch_related('alias')
+                 .annotate(n_codigos=Count('codigos')))
     sin_tipo = textos_sin_tipo()
     return render(request, 'negocio/tipo_articulo_list.html', {
         'tipos': tipos,
+        'total_tipos': len(tipos),
         # Sin esta lista la pantalla dejaba crear alias y no mostraba ninguno:
         # el unico rastro era un mensaje de exito que se va al recargar, asi
         # que un alias guardado y uno que nunca se guardo se veian identicos.
