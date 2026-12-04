@@ -1,6 +1,6 @@
 """PDF (clientes e interno) y Excel interno del Stock, a partir de los datos de
 `services/descargas.py`. El PDF de clientes nunca lleva cantidades ni costos: solo tallas y
-el precio de mayoreo y menudeo de cada calidad."""
+el precio de mayoreo y/o menudeo de cada calidad (`precios`: claves de `PRECIOS`)."""
 import io
 from functools import lru_cache
 
@@ -35,6 +35,14 @@ LINEA = colors.HexColor('#DEDBD2')
 SUAVE = colors.HexColor('#F7F5EF')
 ZEBRA = colors.HexColor('#FAF9F5')
 BLANCO = colors.white
+
+AMBOS = ('mayoreo', 'menudeo')  # orden en que salen los precios de lista
+
+
+def _precios_en_texto(precios):
+    """('mayoreo', 'menudeo') → 'de mayoreo y de menudeo'; ('menudeo',) → 'de menudeo'."""
+    return 'de ' + ' y de '.join(precios)
+
 
 BANDA = 24 * mm   # alto de la banda negra del encabezado
 PIE = 10 * mm     # espacio reservado para el pie de página
@@ -224,13 +232,14 @@ SEP = 6 * mm
 FOTO_TARJETA = 62 * mm
 CHIP_ALTO, CHIP_SEP, CHIP_TAM = 7 * mm, 2 * mm, 10.5
 
-GUIA_CLIENTES = [
-    ('1.', 'Cada tarjeta es un modelo en un color. La foto es de referencia.'),
-    ('2.', 'Importado y Nacional van por separado. Los recuadros dorados son las tallas que '
-           'tenemos hoy (MX, cm).'),
-    ('3.', 'Debajo de las tallas está el precio por par, de mayoreo y de menudeo.'),
-    ('4.', f'Para pedir, mándanos por WhatsApp el modelo, el color y la talla: {WHATSAPP}.'),
-]
+def _guia_clientes_textos(precios):
+    return [
+        ('1.', 'Cada tarjeta es un modelo en un color. La foto es de referencia.'),
+        ('2.', 'Importado y Nacional van por separado. Los recuadros dorados son las tallas que '
+               'tenemos hoy (MX, cm).'),
+        ('3.', f'Debajo de las tallas está el precio por par, {_precios_en_texto(precios)}.'),
+        ('4.', f'Para pedir, mándanos por WhatsApp el modelo, el color y la talla: {WHATSAPP}.'),
+    ]
 SIN_PRECIO = 'Precio por WhatsApp'
 
 
@@ -249,13 +258,14 @@ def _chips(tallas, ancho):
     return renglones
 
 
-def _guia_clientes(h):
-    alto = 9 * mm + len(GUIA_CLIENTES) * 5.2 * mm
+def _guia_clientes(h, precios):
+    guia = _guia_clientes_textos(precios)
+    alto = 9 * mm + len(guia) * 5.2 * mm
     h.caja(MARGEN, h.y, h.util, alto)
     c = h.c
     c.setFont(NEGRITA, 11)
     c.drawString(MARGEN + 6 * mm, h.y - 6.5 * mm, '¿Cómo leer este catálogo?')
-    for i, (num, texto) in enumerate(GUIA_CLIENTES):
+    for i, (num, texto) in enumerate(guia):
         y = h.y - 12 * mm - i * 5.2 * mm
         c.setFillColor(ORO_OSCURO)
         c.setFont(NEGRITA, 9.5)
@@ -272,10 +282,11 @@ def _precio(valor):
     return f'${valor:,.2f}'
 
 
-def _partes_precio(cal):
+def _partes_precio(cal, precios=AMBOS):
     """[(texto, fuente, tamaño, color), ...] del renglón de precios de una calidad."""
     partes = []
-    for etiqueta, clave in (('Mayoreo', 'mayoreo'), ('Menudeo', 'menudeo')):
+    for clave in precios:
+        etiqueta = clave.capitalize()
         if cal[clave] is None:
             continue
         if partes:
@@ -293,7 +304,7 @@ def _alto_tarjeta(g, ancho_interior):
             + filas_chips * (CHIP_ALTO + CHIP_SEP))
 
 
-def _tarjeta(h, g, x, ancho, alto):
+def _tarjeta(h, g, x, ancho, alto, precios=AMBOS):
     c = h.c
     pad = 4 * mm
     c.setStrokeColor(LINEA)
@@ -331,7 +342,7 @@ def _tarjeta(h, g, x, ancho, alto):
                 cx += w + CHIP_SEP
             y -= CHIP_ALTO + CHIP_SEP
         y -= 4 * mm
-        partes = _partes_precio(cal)
+        partes = _partes_precio(cal, precios)
         # Si no cabe en la tarjeta, se achica todo el renglón por igual.
         total = sum(stringWidth(t, f, tam) for t, f, tam, _ in partes)
         escala = min(1, (ancho - 2 * pad) / total) if total else 1
@@ -345,10 +356,10 @@ def _tarjeta(h, g, x, ancho, alto):
     c.setFillColor(NEGRO)
 
 
-def pdf_clientes(grupos, fecha):
+def pdf_clientes(grupos, fecha, precios=AMBOS):
     h = _Hoja('Stock disponible', 'Tenis en existencia, listos para entrega', fecha, letter,
               f'Pedidos por WhatsApp: {WHATSAPP}   ·   {SITIO}')
-    _guia_clientes(h)
+    _guia_clientes(h, precios)
     if not grupos:
         h.vacio()
         return h.cerrar()
@@ -358,12 +369,18 @@ def pdf_clientes(grupos, fecha):
         alto = max(_alto_tarjeta(g, ancho - 8 * mm) for g in fila)
         h.espacio(alto)
         for k, g in enumerate(fila):
-            _tarjeta(h, g, MARGEN + k * (ancho + SEP), ancho, alto)
+            _tarjeta(h, g, MARGEN + k * (ancho + SEP), ancho, alto, precios)
         h.y -= alto + SEP
     return h.cerrar()
 
 
 # ─── PDF interno ────────────────────────────────────────────────────────────────
+
+def _guia_interno_textos(precios):
+    """La guía con la línea de precios de lista de los que salen ('Mayoreo / Menudeo')."""
+    etiqueta = ' / '.join(p.capitalize() for p in precios)
+    return [(etiqueta if t == 'Mayoreo / Menudeo' else t, texto) for t, texto in GUIA_INTERNO]
+
 
 GUIA_INTERNO = [
     ('Aéreo / Marítimo / Nacional', 'pares que están hoy en el cuarto, según cómo llegaron.'),
@@ -381,6 +398,12 @@ COLUMNAS_FIJAS = [('Talla', 0.7, True), ('Calidad', 1.0, True), ('Aéreo', 0.75,
                   ('Marítimo', 0.85, False), ('Nacional', 0.85, False), ('Total', 0.7, False),
                   ('En camino', 0.9, False), ('Costo prom.', 1.15, False),
                   ('Valor al costo', 1.3, False), ('Mayoreo', 1.1, False), ('Menudeo', 1.1, False)]
+
+
+def _columnas_fijas(precios):
+    """COLUMNAS_FIJAS con solo las columnas de precio de lista de `precios`."""
+    fuera = {p.capitalize() for p in AMBOS} - {p.capitalize() for p in precios}
+    return [col for col in COLUMNAS_FIJAS if col[0] not in fuera]
 FILA_TABLA = 5.6 * mm
 
 
@@ -406,15 +429,16 @@ def _kpis(h, datos):
     h.y -= alto + 6 * mm
 
 
-def _guia_interno(h):
-    filas = (len(GUIA_INTERNO) + 1) // 2
+def _guia_interno(h, precios=AMBOS):
+    guia = _guia_interno_textos(precios)
+    filas = (len(guia) + 1) // 2
     alto = 10 * mm + filas * 4.6 * mm
     h.caja(MARGEN, h.y, h.util, alto)
     c = h.c
     c.setFont(NEGRITA, 10)
     c.drawString(MARGEN + 6 * mm, h.y - 6 * mm, 'Cómo leer las tablas')
     col = (h.util - 8 * mm) / 2
-    for i, (termino, texto) in enumerate(GUIA_INTERNO):
+    for i, (termino, texto) in enumerate(guia):
         x = MARGEN + 6 * mm + (i // filas) * col
         y = h.y - 11.5 * mm - (i % filas) * 4.6 * mm
         c.setFont(NEGRITA, 8)
@@ -505,9 +529,9 @@ def _encabezado_modelo(h, base, foto, filas):
     h.y -= alto + 4 * mm
 
 
-def _tabla_color(h, color, filas, nombres):
+def _tabla_color(h, color, filas, nombres, precios=AMBOS):
     """Una tabla por color: la misma información que el Excel, sin repetir modelo y color."""
-    columnas = COLUMNAS_FIJAS + [(n, 1.1, False) for n in nombres]
+    columnas = _columnas_fijas(precios) + [(n, 1.1, False) for n in nombres]
     tabla = _Tabla(h, columnas)
     h.espacio(8 * mm + 2 * FILA_TABLA)
     c = h.c
@@ -533,15 +557,15 @@ def _tabla_color(h, color, filas, nombres):
         pv = f['precios_venta']
         tabla.renglon([f['talla'], f['calidad'].capitalize(), f['por_via']['aereo'],
                        f['por_via']['maritimo'], f['por_via']['nacional'], f['total'],
-                       f['en_camino'], _dinero(f['costo_promedio']), _dinero(f['valor_costo']),
-                       _dinero(f['mayoreo']), _dinero(f['menudeo'])]
+                       f['en_camino'], _dinero(f['costo_promedio']), _dinero(f['valor_costo'])]
+                      + [_dinero(f[p]) for p in precios]
                       + [_dinero(pv.get(n)) for n in nombres])
     tabla.renglon(['Subtotal', '', sum(f['por_via']['aereo'] for f in filas),
                    sum(f['por_via']['maritimo'] for f in filas),
                    sum(f['por_via']['nacional'] for f in filas), sum(f['total'] for f in filas),
                    sum(f['en_camino'] for f in filas), '',
-                   _dinero(sum(f['valor_costo'] for f in filas)), '', '']
-                  + [''] * len(nombres), fuente=NEGRITA, relleno=ORO_CLARO)
+                   _dinero(sum(f['valor_costo'] for f in filas))]
+                  + [''] * (len(precios) + len(nombres)), fuente=NEGRITA, relleno=ORO_CLARO)
     h.al_cambiar_pagina = None
     h.y -= 6 * mm
 
@@ -570,7 +594,7 @@ def _por_cantidad(h, items):
     h.y -= 6 * mm
 
 
-def pdf_interno(datos, fecha):
+def pdf_interno(datos, fecha, precios=AMBOS):
     h = _Hoja('Stock interno', 'Solo para el equipo — no compartir con clientes', fecha,
               landscape(letter), f'RYAL · Documento interno · {SITIO}')
     filas = datos['filas']
@@ -580,7 +604,7 @@ def pdf_interno(datos, fecha):
         return h.cerrar()
     if filas:
         _kpis(h, datos)
-    _guia_interno(h)
+    _guia_interno(h, precios)
     bases = {}
     for f in filas:
         bases.setdefault(f['base'].pk, []).append(f)
@@ -591,7 +615,7 @@ def pdf_interno(datos, fecha):
         for f in grupo:
             por_color.setdefault(f['color'], []).append(f)
         for color, de_color in por_color.items():
-            _tabla_color(h, color, de_color, nombres)
+            _tabla_color(h, color, de_color, nombres, precios)
     if datos['por_cantidad']:
         _por_cantidad(h, datos['por_cantidad'])
     if filas:

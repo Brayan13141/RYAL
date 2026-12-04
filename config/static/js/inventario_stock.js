@@ -232,8 +232,15 @@
     return { sel: sel, texto: p.get('q') || '' };
   }
 
+  // Query de un PDF: la de los filtros más `precios=` si se eligió uno solo ('mayoreo' o
+  // 'menudeo'); 'ambos' o vacío no agrega nada.
+  function conPrecio(q, precio) {
+    if (!precio || precio === 'ambos') return q;
+    return (q ? q + '&' : '') + 'precios=' + encodeURIComponent(precio);
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { pasa: pasa, cuenta: cuenta, podar: podar, desglose: desglose, normalizar: normalizar,
+    module.exports = { conPrecio: conPrecio, pasa: pasa, cuenta: cuenta, podar: podar, desglose: desglose, normalizar: normalizar,
                        interpretar: interpretar, elegir: elegir, repartir: repartir,
                        queryDeFiltros: queryDeFiltros, filtrosDeQuery: filtrosDeQuery, queryDescarga: queryDescarga,
                        distancia: distancia, sugerir: sugerir, reemplazarPalabras: reemplazarPalabras,
@@ -263,16 +270,25 @@
     });
   }
 
-  // Los enlaces "Descargar" llevan lo que quedó marcado (ya podado).
+  // Los enlaces "Descargar" llevan lo que quedó marcado (ya podado). Los PDF, además, el
+  // precio elegido en "Precios en los PDF" (sin parámetro = ambos).
+  var ultimaSel = null;
   function pintarDescargas(sel) {
+    ultimaSel = sel;
     var q = queryDescarga(sel);
+    var r = document.querySelector('input[name="precios-descarga"]:checked');
+    var precio = r ? r.value : '';
     document.querySelectorAll('.js-descarga').forEach(function (a) {
-      a.setAttribute('href', a.dataset.url + (q ? '?' + q : ''));
+      var qa = a.hasAttribute('data-con-precios') ? conPrecio(q, precio) : q;
+      a.setAttribute('href', a.dataset.url + (qa ? '?' + qa : ''));
     });
   }
 
   function iniciar() {
     pestanas = Array.prototype.slice.call(document.querySelectorAll('.js-pestana'));
+    document.querySelectorAll('input[name="precios-descarga"]').forEach(function (r) {
+      r.addEventListener('change', function () { pintarDescargas(ultimaSel); });
+    });
     var desdeUrl = filtrosDeQuery(window.location.search);
     var cards = document.querySelectorAll('.js-card');
     // Sin pares no hay chips, pero los filtros siguen viajando a las otras pestañas.

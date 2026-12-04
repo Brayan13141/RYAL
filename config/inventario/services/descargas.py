@@ -50,6 +50,18 @@ def filtro_de_query(querydict):
     return Filtro(frozenset(modelos), frozenset(tallas), frozenset(colores), frozenset(vias))
 
 
+# `?precios=` de los PDF: qué precios de lista se imprimen, en este orden.
+PRECIOS = {'ambos': ('mayoreo', 'menudeo'), 'mayoreo': ('mayoreo',), 'menudeo': ('menudeo',)}
+
+
+def precios_de_query(querydict):
+    """'ambos' (sin el parámetro), 'mayoreo' o 'menudeo'; cualquier otro valor es inválido."""
+    valor = (querydict.get('precios') or 'ambos').strip().lower()
+    if valor not in PRECIOS:
+        raise FiltroInvalido(f'Precios inválidos: {valor!r}')
+    return valor
+
+
 def _agrupado(filtro, estado):
     """Pares del `estado` agregados en la BD por base·color·talla·vía, ya filtrados."""
     qs = Par.objects.filter(estado=estado, tipo__padre__isnull=False)

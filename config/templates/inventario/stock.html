@@ -11,8 +11,14 @@
   <details class="inv-descargar">
     <summary class="btn btn-outline-secondary btn-sm"><i class="bi bi-download"></i> Descargar</summary>
     <div class="inv-descargar-menu">
-      <a class="js-descarga" data-url="{% url 'inventario:stock_pdf_clientes' %}" href="{% url 'inventario:stock_pdf_clientes' %}">PDF para clientes</a>
-      <a class="js-descarga" data-url="{% url 'inventario:stock_pdf_interno' %}" href="{% url 'inventario:stock_pdf_interno' %}">PDF interno</a>
+      <fieldset class="inv-descargar-precios">
+        <legend class="small inv-muted mb-1">Precios en los PDF</legend>
+        <label><input type="radio" name="precios-descarga" value="ambos" checked> Ambos</label>
+        <label><input type="radio" name="precios-descarga" value="mayoreo"> Mayoreo</label>
+        <label><input type="radio" name="precios-descarga" value="menudeo"> Menudeo</label>
+      </fieldset>
+      <a class="js-descarga" data-url="{% url 'inventario:stock_pdf_clientes' %}" data-con-precios href="{% url 'inventario:stock_pdf_clientes' %}">PDF para clientes</a>
+      <a class="js-descarga" data-url="{% url 'inventario:stock_pdf_interno' %}" data-con-precios href="{% url 'inventario:stock_pdf_interno' %}">PDF interno</a>
       <a class="js-descarga" data-url="{% url 'inventario:stock_excel_interno' %}" href="{% url 'inventario:stock_excel_interno' %}">Excel interno</a>
       <p class="small inv-muted mb-0">Siempre lo que está en el cuarto (y lo que viene en camino, en lo interno)</p>
     </div>
@@ -157,6 +163,8 @@
     text-decoration: none; font-size: 13.5px; }
   .inv-descargar-menu a:hover { background: var(--inv-raise-2); }
   .inv-descargar-menu p { padding: 4px 10px 2px; }
+  .inv-descargar-precios { padding: 4px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--inv-line); }
+  .inv-descargar-precios label { margin-right: 12px; cursor: pointer; white-space: nowrap; }
   .inv-mini { flex: 0 0 40px; width: 40px; height: 40px; border-radius: var(--inv-r-sm); object-fit: cover;
     display: inline-flex; align-items: center; justify-content: center; font-size: 10px; text-align: center;
     line-height: 1.1; border: 1px solid var(--inv-line-2); }
@@ -207,5 +215,5 @@
 
 {% block extra_js %}
 <script src="{% static 'js/ryal_texto.js' %}?v=20261202"></script>
-<script src="{% static 'js/inventario_stock.js' %}?v=20261202"></script>
+<script src="{% static 'js/inventario_stock.js' %}?v=20261203"></script>
 {% endblock %}

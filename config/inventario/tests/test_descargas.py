@@ -255,3 +255,79 @@ class VistasTests(DescargasViewsBase):
         self.client.force_login(get_user_model().objects.create_user('u', password='x'))
         for nombre in URLS:
             self.assertEqual(self.client.get(reverse(nombre)).status_code, 302)
+
+
+class PreciosElegidosTests(DescargasViewsBase):
+    """`?precios=mayoreo|menudeo` deja en los PDF solo ese precio; sin el parámetro, ambos.
+    Precios de lista del importado: mayoreo $800, menudeo $1,200."""
+
+    def test_clientes_solo_mayoreo(self):
+        t = textos(self.pdf('inventario:stock_pdf_clientes', precios='mayoreo'))
+        self.assertIn('$800', t)
+        self.assertNotIn('$1,200', t)
+        self.assertNotIn('Menudeo', t)
+        self.assertNotIn('menudeo', t)  # tampoco en la guía
+
+    def test_clientes_solo_menudeo(self):
+        t = textos(self.pdf('inventario:stock_pdf_clientes', precios='menudeo'))
+        self.assertIn('$1,200', t)
+        self.assertNotIn('$800', t)
+        self.assertNotIn('Mayoreo', t)
+        self.assertNotIn('mayoreo', t)
+
+    def test_clientes_ambos_es_lo_de_siempre(self):
+        for query in ({}, {'precios': 'ambos'}):
+            t = textos(self.pdf('inventario:stock_pdf_clientes', **query))
+            self.assertIn('$800', t)
+            self.assertIn('$1,200', t)
+            self.assertIn('de mayoreo y de menudeo', t)
+
+    def test_clientes_sin_el_precio_elegido_pide_whatsapp(self):
+        PrecioLista.objects.filter(tipo_venta='mayoreo').delete()
+        t = textos(self.pdf('inventario:stock_pdf_clientes', precios='mayoreo'))
+        self.assertNotIn('$', t)
+        self.assertIn('Precio por WhatsApp', t)
+
+    def test_interno_solo_mayoreo(self):
+        lineas = textos(self.pdf('inventario:stock_pdf_interno', precios='mayoreo')).splitlines()
+        self.assertIn('Mayoreo', lineas)
+        self.assertIn('800.00', lineas)
+        self.assertNotIn('Menudeo', lineas)
+        self.assertNotIn('1,200.00', lineas)
+        self.assertIn('Promo', lineas)  # los otros precios del modelo siguen
+
+    def test_interno_solo_menudeo(self):
+        lineas = textos(self.pdf('inventario:stock_pdf_interno', precios='menudeo')).splitlines()
+        self.assertIn('Menudeo', lineas)
+        self.assertIn('1,200.00', lineas)
+        self.assertNotIn('Mayoreo', lineas)
+        self.assertNotIn('800.00', lineas)
+
+    def test_interno_ambos_trae_las_dos_columnas(self):
+        lineas = textos(self.pdf('inventario:stock_pdf_interno')).splitlines()
+        for esperado in ('Mayoreo', 'Menudeo', '800.00', '1,200.00'):
+            self.assertIn(esperado, lineas)
+
+    def test_nombre_del_archivo_dice_el_precio(self):
+        hoy = timezone.localdate().isoformat()
+        casos = [('inventario:stock_pdf_clientes', 'mayoreo', f'stock-clientes-mayoreo-{hoy}.pdf'),
+                 ('inventario:stock_pdf_interno', 'menudeo', f'stock-interno-menudeo-{hoy}.pdf'),
+                 ('inventario:stock_pdf_clientes', 'ambos', f'stock-clientes-{hoy}.pdf')]
+        for nombre, precios, archivo in casos:
+            resp = self.client.get(reverse(nombre), {'precios': precios})
+            self.assertEqual(resp['Content-Disposition'], f'attachment; filename="{archivo}"')
+
+    def test_excel_ignora_el_parametro(self):
+        ws = load_workbook(io.BytesIO(self.pdf('inventario:stock_excel_interno',
+                                               precios='mayoreo')))['Stock']
+        self.assertEqual([c.value for c in ws[1]], ENCABEZADOS)
+
+    def test_precio_basura_400(self):
+        for nombre in URLS[:2]:
+            resp = self.client.get(reverse(nombre), {'precios': 'gratis'})
+            self.assertEqual(resp.status_code, 400)
+
+    def test_menu_de_stock_trae_el_selector(self):
+        r = self.client.get(reverse('inventario:stock'))
+        for valor in ('ambos', 'mayoreo', 'menudeo'):
+            self.assertContains(r, f'name="precios-descarga" value="{valor}"')

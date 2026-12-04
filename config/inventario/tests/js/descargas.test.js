@@ -18,3 +18,14 @@ test('queryDescarga: un color con espacio sale codificado', () => {
   const q = f.queryDescarga({ modelo: {}, talla: {}, color: { 'azul rey': true }, via: {} });
   assert.strictEqual(q, new URLSearchParams({ color: 'azul rey' }).toString());
 });
+
+test('conPrecio: un solo precio se agrega al final de la query', () => {
+  assert.strictEqual(f.conPrecio('modelo=1&talla=27', 'mayoreo'), 'modelo=1&talla=27&precios=mayoreo');
+  assert.strictEqual(f.conPrecio('', 'menudeo'), 'precios=menudeo');
+});
+
+test('conPrecio: ambos o vacío deja la query igual', () => {
+  assert.strictEqual(f.conPrecio('modelo=1', 'ambos'), 'modelo=1');
+  assert.strictEqual(f.conPrecio('modelo=1', ''), 'modelo=1');
+  assert.strictEqual(f.conPrecio('', 'ambos'), '');
+});
