@@ -33,7 +33,7 @@
           <div class="d-flex justify-content-between small mb-1"><span><b>{{ l.recibidos }}</b> de {{ l.total }}{% if l.vendidos %} <span class="inv-muted">· {{ l.vendidos }} vendido{{ l.vendidos|pluralize }}</span>{% endif %}</span><span class="inv-muted">{% widthratio l.recibidos l.total 100 %}%</span></div>
           <div class="inv-progress"><span class="p-stock" style="width:{% widthratio l.recibidos l.total 100 %}%"></span></div>
         </td>
-        <td>{% if l.cerrado_at %}<span class="inv-chip inv-chip-cerrado">Cerrado</span>{% else %}<span class="inv-chip inv-chip-abierto">Abierto</span>{% endif %}</td>
+        <td>{% if l.cancelado_at %}<span class="inv-chip inv-chip-baja">Cancelado</span>{% elif l.cerrado_at %}<span class="inv-chip inv-chip-cerrado">Cerrado</span>{% else %}<span class="inv-chip inv-chip-abierto">Abierto</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

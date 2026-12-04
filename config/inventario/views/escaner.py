@@ -51,8 +51,9 @@ def escanear(request):
     except ValueError:
         lote_sel = None
     # Un lote cerrado también se escanea (un faltante puede "aparecer"): entra si viene por URL.
+    # Uno cancelado no: no llegó nada.
     if lote_sel and lote_sel not in {l.pk for l in lotes}:
-        extra = Lote.objects.filter(pk=lote_sel).first()
+        extra = Lote.objects.filter(pk=lote_sel, cancelado_at__isnull=True).first()
         if extra:
             lotes.insert(0, extra)
         else:

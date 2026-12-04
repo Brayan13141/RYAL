@@ -20,7 +20,8 @@ from inventario.models import (
     VIAS, Color, LecturaRepetida, Lote, MovimientoPar, Par, TallaCalzado, fmt_talla)
 from inventario.services.dinero_lote import dinero_del_lote, vendidos_del_lote
 from inventario.services.lotes import (
-    cerrar_lote, crear_lote, flete_del_lote, leer_flete, tarifas_por_via)
+    LoteNoCancelable, cancelar_lote, cerrar_lote, crear_lote, flete_del_lote, leer_flete,
+    se_puede_cancelar, tarifas_por_via)
 from inventario.services.tallas import CORREGIBLES, corregir_talla
 from inventario.services.tipos import crear_variante
 from inventario.validacion import cabe_en
@@ -306,6 +307,7 @@ def lote_detalle(request, pk):
         'modelos': modelos, 'no_escaneados': _no_escaneados(lote),
         'dinero': dinero_del_lote(lote),
         'max_lista': MAX_LISTA_NO_ESCANEADOS,
+        'se_puede_cancelar': se_puede_cancelar(lote),
         'n_anulados': lote.pares.filter(estado=Par.Estado.ANULADO).count(),
         'n_repetidos': lote.lecturas_repetidas.values('par').distinct().count(),
         # La app de la impresora no acepta más de `limite` páginas por trabajo.
@@ -403,6 +405,21 @@ def lote_cerrar(request, pk):
     plural = 's' if n != 1 else ''
     messages.success(request, f'Lote cerrado: {n} par{"es" if n != 1 else ""} marcado{plural} como faltante.')
     return redirect('inventario:lote_detalle', pk=lote.pk)
+
+
+@staff_member_required
+@require_POST
+def lote_cancelar(request, pk):
+    lote = get_object_or_404(Lote, pk=pk)
+    try:
+        n = cancelar_lote(lote, usuario=request.user, motivo=request.POST.get('motivo', ''))
+    except LoteNoCancelable as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(
+            request, f'Lote cancelado: {n} etiqueta{"s" if n != 1 else ""} anulada{"s" if n != 1 else ""}.')
+    return redirect('inventario:lote_detalle', pk=lote.pk)
+
 
 def _id_o_none(v):
     """Id positivo del GET, o None si viene vacío o no es un número (un filtro roto se ignora)."""

@@ -1,4 +1,4 @@
-"""Alta de lotes (manual, CSV o inventario inicial) y su cierre."""
+"""Alta de lotes (manual, CSV o inventario inicial), su cierre y su cancelación."""
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -127,4 +127,43 @@ def cerrar_lote(lote, *, usuario):
         if lote.cerrado_at is None:
             lote.cerrado_at = timezone.now()
             lote.save(update_fields=['cerrado_at'])
+    return len(pendientes)
+
+
+class LoteNoCancelable(Exception):
+    """El lote no se puede cancelar; el mensaje dice por qué."""
+
+
+def se_puede_cancelar(lote):
+    """Solo un lote sin cancelar cuyos pares estén todos por recibir (o anulados al editar)."""
+    return lote.cancelado_at is None and not lote.pares.exclude(
+        estado__in=[Par.Estado.POR_RECIBIR, Par.Estado.ANULADO]).exists()
+
+
+def cancelar_lote(lote, *, usuario, motivo):
+    """El pedido no llegó: sus pares por recibir se anulan (no son mercancía ni pérdida) y el
+    lote queda cerrado y cancelado. Definitivo. Devuelve cuántos pares se anularon."""
+    motivo = (motivo or '').strip()
+    if not motivo:
+        raise LoteNoCancelable('Escribe el motivo de la cancelación.')
+    with transaction.atomic():
+        # Bajo candado: un escaneo simultáneo espera a que esto termine (o al revés).
+        bloqueado = Lote.objects.select_for_update().get(pk=lote.pk)
+        pares = list(Par.objects.select_for_update().filter(lote=bloqueado).order_by('pk'))
+        if bloqueado.cancelado_at is not None:
+            raise LoteNoCancelable('Este lote ya está cancelado.')
+        if any(p.estado not in (Par.Estado.POR_RECIBIR, Par.Estado.ANULADO) for p in pares):
+            raise LoteNoCancelable(
+                'No se puede cancelar: hay pares que ya se escanearon, vendieron o dieron '
+                'de baja. Solo se cancela un lote que no ha llegado.')
+        pendientes = [p for p in pares if p.estado == Par.Estado.POR_RECIBIR]
+        for par in pendientes:
+            par.transicionar('anulado', usuario=usuario, origen='cancelacion', nota=motivo)
+        ahora = timezone.now()
+        bloqueado.cancelado_at = ahora
+        bloqueado.cerrado_at = bloqueado.cerrado_at or ahora
+        bloqueado.motivo_cancelacion = motivo
+        bloqueado.save(update_fields=['cancelado_at', 'cerrado_at', 'motivo_cancelacion'])
+    for campo in ('cancelado_at', 'cerrado_at', 'motivo_cancelacion'):
+        setattr(lote, campo, getattr(bloqueado, campo))
     return len(pendientes)

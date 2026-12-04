@@ -98,6 +98,9 @@ class Lote(models.Model):
     creado_at = models.DateTimeField(auto_now_add=True)
     notas = models.TextField(blank=True)
     cerrado_at = models.DateTimeField(null=True, blank=True)
+    # El pedido no llegó: sus pares por recibir se anularon. También deja `cerrado_at`.
+    cancelado_at = models.DateTimeField(null=True, blank=True)
+    motivo_cancelacion = models.TextField(blank=True)
     # sha256 del token de confirmación (CSV o alta manual): el UNIQUE evita el lote doble.
     token_sha = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
@@ -117,7 +120,8 @@ TRANSICIONES = {
     ('en_stock', 'baja'): {'origenes': None},  # danado / perdido con nota
     ('vendido', 'en_stock'): {'origenes': {'deshacer'}},
     # Editar el lote: una etiqueta capturada de más. Anulado no tiene salida.
-    ('por_recibir', 'anulado'): {'origenes': {'edicion'}},
+    # Cancelar el lote: el pedido no llegó.
+    ('por_recibir', 'anulado'): {'origenes': {'edicion', 'cancelacion'}},
     ('en_stock', 'por_recibir'): {'origenes': {'deshacer'}},
 }
 # Transiciones que solo se aceptan con nota no vacía.
@@ -215,7 +219,7 @@ class MovimientoPar(models.Model):
     ORIGEN_CHOICES = [
         ('escaner', 'Escáner'), ('bot', 'Bot'), ('cierre_lote', 'Cierre de lote'),
         ('deshacer', 'Deshacer'), ('manual', 'Manual'), ('alta', 'Alta'),
-        ('edicion', 'Edición de lote')]
+        ('edicion', 'Edición de lote'), ('cancelacion', 'Cancelación de lote')]
 
     par = models.ForeignKey(Par, on_delete=models.CASCADE, related_name='movimientos')
     de_estado = models.CharField(max_length=12, choices=Par.Estado.choices)

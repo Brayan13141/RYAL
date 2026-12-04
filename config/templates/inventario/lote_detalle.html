@@ -9,7 +9,7 @@
     <a href="{% url 'inventario:lotes' %}" class="small inv-muted text-decoration-none"><i class="bi bi-arrow-left"></i> Lotes</a>
     <h1 class="inv-title mt-1">Lote #{{ lote.pk }}{% if lote.referencia %} <small>{{ lote.referencia }}</small>{% endif %}</h1>
     <div class="inv-meta">
-      {% if lote.cerrado_at %}<span class="inv-chip inv-chip-cerrado">Cerrado el {{ lote.cerrado_at|date:"d/m/Y" }}</span>{% else %}<span class="inv-chip inv-chip-abierto">Abierto</span>{% endif %}
+      {% if lote.cancelado_at %}<span class="inv-chip inv-chip-baja" title="{{ lote.motivo_cancelacion }}">Cancelado el {{ lote.cancelado_at|date:"d/m/Y" }}</span>{% elif lote.cerrado_at %}<span class="inv-chip inv-chip-cerrado">Cerrado el {{ lote.cerrado_at|date:"d/m/Y" }}</span>{% else %}<span class="inv-chip inv-chip-abierto">Abierto</span>{% endif %}
       <span><i class="bi {{ lote.via|via_icono }}"></i>{{ lote.get_via_display }}</span>
       <span><i class="bi bi-cash-coin"></i>Flete ${{ lote.flete_por_par|floatformat:"-2" }} por par</span>
       <span><i class="bi bi-file-earmark"></i>{{ lote.get_origen_display }}</span>
@@ -18,7 +18,9 @@
     </div>
   </div>
   <div class="inv-actions">
+    {% if not lote.cancelado_at %}
     <a href="{% url 'inventario:escanear' %}?lote={{ lote.pk }}" class="btn-g"><i class="bi bi-upc-scan"></i> Escanear este lote</a>
+    {% endif %}
     {% if not lote.cerrado_at %}
     <a href="{% url 'inventario:lote_editar' lote.pk %}" class="inv-btn-ghost"><i class="bi bi-pencil-square"></i> Editar lote</a>
     <form method="post" action="{% url 'inventario:lote_cerrar' lote.pk %}"
@@ -27,8 +29,20 @@
       <button type="submit" class="inv-btn-danger"><i class="bi bi-lock"></i> Cerrar lote</button>
     </form>
     {% endif %}
+    {% if se_puede_cancelar %}
+    <form method="post" action="{% url 'inventario:lote_cancelar' lote.pk %}"
+          onsubmit="var m = prompt('El pedido no llegó: todas sus etiquetas se anulan y el lote deja de contar en costo y stock. No se puede deshacer.
+
+¿Por qué se cancela?'); if (!m || !m.trim()) return false; this.motivo.value = m; return true;">
+      {% csrf_token %}
+      <input type="hidden" name="motivo" value="">
+      <button type="submit" class="inv-btn-danger"><i class="bi bi-x-octagon"></i> Cancelar lote</button>
+    </form>
+    {% endif %}
   </div>
 </div>
+
+{% if lote.cancelado_at %}<div class="alert alert-secondary py-2"><i class="bi bi-x-octagon"></i> Lote cancelado el {{ lote.cancelado_at|date:"d/m/Y H:i" }}: {{ lote.motivo_cancelacion }}</div>{% endif %}
 
 {% if messages %}{% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} py-2">{{ m }}</div>{% endfor %}{% endif %}
 

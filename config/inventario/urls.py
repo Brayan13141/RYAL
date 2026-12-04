@@ -17,6 +17,7 @@ urlpatterns = [
     path('lotes/<int:pk>/', lotes.lote_detalle, name='lote_detalle'),
     path('lotes/<int:pk>/vendidos/', lotes.lote_vendidos, name='lote_vendidos'),
     path('lotes/<int:pk>/cerrar/', lotes.lote_cerrar, name='lote_cerrar'),
+    path('lotes/<int:pk>/cancelar/', lotes.lote_cancelar, name='lote_cancelar'),
     path('lotes/<int:pk>/editar/', lote_editar.lote_editar, name='lote_editar'),
     path('repetidos/', lotes.repetidos, name='repetidos'),
     path('lotes/<int:pk>/tallas/<int:tipo_id>/<int:color_id>/<int:talla_id>/',
