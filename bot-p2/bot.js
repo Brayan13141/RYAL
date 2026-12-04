@@ -26,6 +26,7 @@ const { parsePeerJids, esDeOtraInstancia } = require('./peerBots')
 const { avisoTipoItem } = require('./avisoTipoItem')
 const { createMinimosSource } = require('./minimos')
 const { crearVersionWA } = require('./waVersion')
+const { instalarAckDeEstados } = require('./statusAck')
 
 const AUTH_DIR = '.baileys_auth'
 const QR_STATE_FILE = '.qr_state.json'
@@ -1080,6 +1081,9 @@ async function connect() {
         syncFullHistory: false,
     })
     currentSock = sock
+
+    // Sin esto WhatsApp retiene los mensajes entrantes (ver statusAck.js).
+    instalarAckDeEstados(sock, logger)
 
     sock.ev.on('creds.update', saveCreds)
 
