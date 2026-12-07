@@ -55,6 +55,15 @@
 .inv-btn-danger { border: 1px solid rgba(240, 122, 122, .35); color: var(--inv-bad); }
 .inv-btn-danger:hover { background: var(--inv-bad-bg); color: #ff9c9c; }
 .inv-btn-icon { padding: 7px 10px; }
+
+/* Cancelar lote: el botón despliega el motivo obligatorio debajo de las acciones. */
+.inv-cancelar > summary { list-style: none; }
+.inv-cancelar > summary::-webkit-details-marker { display: none; }
+.inv-cancelar[open] { flex-basis: 100%; }
+.inv-cancelar[open] > summary { background: var(--inv-bad-bg); }
+.inv-cancelar > form { margin-top: 10px; padding: 12px; max-width: 520px;
+  border: 1px solid rgba(240, 122, 122, .35); border-radius: var(--inv-r-sm); }
+.inv-cancelar-aviso { font-size: 13px; color: var(--inv-bad); margin-bottom: 8px; }
 .inv .btn-g:disabled, .inv-btn-ghost:disabled { opacity: .45; cursor: not-allowed; }
 .inv a:focus-visible, .inv button:focus-visible, .inv input:focus-visible, .inv select:focus-visible {
   outline: 2px solid var(--inv-gold); outline-offset: 2px; }

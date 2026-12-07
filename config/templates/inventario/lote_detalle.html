@@ -30,14 +30,18 @@
     </form>
     {% endif %}
     {% if se_puede_cancelar %}
-    <form method="post" action="{% url 'inventario:lote_cancelar' lote.pk %}"
-          onsubmit="var m = prompt('El pedido no llegó: todas sus etiquetas se anulan y el lote deja de contar en costo y stock. No se puede deshacer.
-
-¿Por qué se cancela?'); if (!m || !m.trim()) return false; this.motivo.value = m; return true;">
-      {% csrf_token %}
-      <input type="hidden" name="motivo" value="">
-      <button type="submit" class="inv-btn-danger"><i class="bi bi-x-octagon"></i> Cancelar lote</button>
-    </form>
+    <details class="inv-cancelar">
+      <summary class="inv-btn-danger"><i class="bi bi-x-octagon"></i> Cancelar lote</summary>
+      <form method="post" action="{% url 'inventario:lote_cancelar' lote.pk %}"
+            onsubmit="return confirm('Todas las etiquetas del lote se anulan y deja de contar en costo y stock. No se puede deshacer. ¿Cancelar el lote?')">
+        {% csrf_token %}
+        <p class="inv-cancelar-aviso">El pedido no llegó: todas sus etiquetas se anulan y el lote deja de contar en costo y stock. No se puede deshacer.</p>
+        <label for="motivo-cancelacion" class="form-label">¿Por qué se cancela?</label>
+        <textarea name="motivo" id="motivo-cancelacion" class="form-control" rows="2" required
+                  placeholder="Ej.: el proveedor canceló el pedido"></textarea>
+        <button type="submit" class="inv-btn-danger mt-2"><i class="bi bi-x-octagon"></i> Confirmar cancelación</button>
+      </form>
+    </details>
     {% endif %}
   </div>
 </div>

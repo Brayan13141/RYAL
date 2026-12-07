@@ -136,6 +136,18 @@ class CancelarLoteVistaTests(LotesVistaBase):
         self.lote.pares.first().transicionar('en_stock', usuario=self.staff, origen='escaner')
         self.assertNotContains(self.client.get(detalle), self.url)
 
+    def test_detalle_tiene_campo_visible_para_el_motivo(self):
+        # Antes el motivo se pedía con un prompt() de JS roto (salto de línea
+        # dentro del string): el navegador descartaba el handler y nunca había
+        # dónde escribirlo. Ahora es un textarea obligatorio dentro del form.
+        r = self.client.get(reverse('inventario:lote_detalle', args=[self.lote.pk]))
+        html = r.content.decode()
+        form = html[html.index(f'action="{self.url}"'):]
+        form = form[:form.index('</form>')]
+        self.assertIn('<textarea name="motivo"', form)
+        self.assertIn('required', form)
+        self.assertNotIn('prompt(', html)
+
     def test_detalle_y_lista_muestran_cancelado_con_motivo(self):
         self.client.post(self.url, {'motivo': 'El proveedor canceló'})
         r = self.client.get(reverse('inventario:lote_detalle', args=[self.lote.pk]))
