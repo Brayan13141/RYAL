@@ -89,9 +89,27 @@
     metodo: document.getElementById('vd-metodo'),
     cobrar: document.getElementById('vd-cobrar'),
     msg: document.getElementById('vd-msg'),
+    vaciar: document.getElementById('vd-vaciar'),
   };
   let cobrando = false;
   let ligando = false;
+
+  // El carrito (y la pestaña) se guardan en el navegador de cada usuario: recargar o
+  // cambiar de pantalla no lo borra. Sin el módulo o sin storage, todo sigue como antes.
+  const memoria = window.EscanerMemoria || null;
+  function almacen() {
+    try { return window.localStorage; } catch (e) { return null; }
+  }
+  // true si el último cobro se cayó por red: el servidor pudo registrarlo igual.
+  let cobroIncierto = false;
+  let aplicandoOtraPestana = false;
+  function persistir() {
+    if (!memoria || aplicandoOtraPestana) return;
+    memoria.guardar(almacen(), cfg.usuario, {
+      modo: modo, carrito: carrito, tipoVenta: tipoVenta(), metodo: vd.metodo.value,
+      cobroIncierto: cobroIncierto,
+    });
+  }
 
   function tipoVenta() {
     const r = document.querySelector('input[name="vd-tipo-venta"]:checked');
@@ -185,7 +203,7 @@
       campo.style.maxWidth = '120px';
       campo.placeholder = 'Precio';
       campo.value = l.precio;
-      campo.addEventListener('input', () => { l.precio = campo.value; l.auto = false; actualizarTotal(); });
+      campo.addEventListener('input', () => { l.precio = campo.value; l.auto = false; actualizarTotal(); persistir(); });
       const botones = document.createElement('div');
       botones.className = 'd-flex flex-wrap gap-1 my-1';
       l.precios.forEach(p => {
@@ -194,7 +212,7 @@
         b.className = 'btn-g';
         b.textContent = p.nombre + ' $' + p.precio;
         b.addEventListener('click', () => {
-          l.precio = p.precio; l.auto = false; campo.value = p.precio; actualizarTotal();
+          l.precio = p.precio; l.auto = false; campo.value = p.precio; actualizarTotal(); persistir();
         });
         botones.append(b);
       });
@@ -223,7 +241,9 @@
       vd.caja.append(fila);
     });
     vd.vacio.hidden = carrito.length > 0;
+    if (vd.vaciar) vd.vaciar.hidden = carrito.length === 0;
     actualizarTotal();
+    persistir();
   }
 
   function avisar(nivel, texto) {
@@ -286,6 +306,9 @@
       .then(d => {
         if (d.ok) {
           carrito.length = 0;
+          cobroIncierto = false;
+          // Se borra aunque luego no se pueda escribir: un carrito cobrado nunca debe volver.
+          if (memoria) memoria.borrar(almacen(), cfg.usuario);
           // Cada venta es un cliente: la siguiente vuelve a empezar en Menudeo.
           const men = document.querySelector('input[name="vd-tipo-venta"][value="menudeo"]');
           if (men) men.checked = true;
@@ -300,7 +323,11 @@
           avisar('rojo', d.error || 'Error');
         }
       })
-      .catch(() => avisar('rojo', 'Error de red'))
+      .catch(() => {
+        cobroIncierto = true;
+        persistir();
+        avisar('rojo', 'Error de red: revisa en Pedidos si la venta se registró antes de volver a cobrar');
+      })
       .finally(() => { cobrando = false; actualizarTotal(); });
   });
 
@@ -428,6 +455,7 @@
     document.getElementById('esc-vender').hidden = nuevo !== 'vender';
     mostrar(null, 'Listo para escanear.');
     input.focus();
+    persistir();
   }
   document.getElementById('tab-recibir').addEventListener('click', () => cambiarModo('recibir'));
   document.getElementById('tab-vender').addEventListener('click', () => cambiarModo('vender'));
@@ -487,6 +515,64 @@
     procesarCola();
   }
 
+  vd.metodo.addEventListener('change', persistir);
+
+  if (vd.vaciar) {
+    vd.vaciar.addEventListener('click', () => {
+      if (!carrito.length || cobrando) return;
+      if (!confirm('¿Vaciar el carrito? Se quitan ' + carrito.length + ' pares.')) return;
+      carrito.length = 0;
+      cobroIncierto = false;
+      const men = document.querySelector('input[name="vd-tipo-venta"][value="menudeo"]');
+      if (men) men.checked = true;
+      pintarCarrito();
+      input.focus();
+    });
+  }
+
+  // Copia lo guardado (carrito, tipo de venta, método) a esta pestaña. Devuelve false si
+  // los datos rompen el pintado: entonces se descartan y el escáner sigue vivo.
+  function aplicarGuardado(g) {
+    carrito.length = 0;
+    cobroIncierto = !!(g && g.cobroIncierto);
+    try {
+      if (g) {
+        g.carrito.forEach(l => carrito.push(l));
+        const radio = document.querySelector('input[name="vd-tipo-venta"][value="' + g.tipoVenta + '"]');
+        if (radio) radio.checked = true;
+        if (g.metodo && Array.from(vd.metodo.options).some(o => o.value === g.metodo)) vd.metodo.value = g.metodo;
+      }
+      pintarCarrito();
+      return true;
+    } catch (e) {
+      carrito.length = 0;
+      cobroIncierto = false;
+      if (memoria) memoria.borrar(almacen(), cfg.usuario);
+      pintarCarrito();
+      return false;
+    }
+  }
+
+  // Otra pestaña del escáner cambió el carrito (p. ej. lo cobró): esta lo adopta en vez de
+  // volver a escribir encima uno viejo.
+  window.addEventListener('storage', e => {
+    if (!memoria || cobrando || e.key !== memoria.clave(cfg.usuario)) return;
+    aplicandoOtraPestana = true;
+    try { aplicarGuardado(memoria.leer(almacen(), cfg.usuario)); } finally { aplicandoOtraPestana = false; }
+  });
+
+  // Al cargar: se restaura lo guardado. El carrito va primero para que cambiarModo()
+  // no guarde un carrito vacío encima.
+  const guardado = memoria ? memoria.leer(almacen(), cfg.usuario) : null;
+  if (guardado && aplicarGuardado(guardado)) {
+    cambiarModo(guardado.modo);
+    if (cobroIncierto) {
+      mostrar('amarillo', 'El último cobro no se confirmó: revisa en Pedidos si la venta se registró antes de volver a cobrar');
+    } else if (carrito.length) {
+      mostrar('verde', 'Se restauró el carrito (' + carrito.length + ')');
+    }
+  }
+  // ?conteo= en la URL gana sobre la pestaña guardada.
   if (new URLSearchParams(location.search).has('conteo')) cambiarModo('contar');
 
   input.addEventListener('keydown', e => {

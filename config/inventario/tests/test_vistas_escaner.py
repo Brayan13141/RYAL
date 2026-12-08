@@ -34,6 +34,14 @@ class EscanerPantallaTests(EscanerBase):
         self.assertEqual(r.status_code, 200)
         self.assertIsNone(r.context['lote_sel'])
 
+    def test_escaner_trae_memoria_del_carrito(self):
+        # El carrito de Vender se guarda en el navegador por usuario: la página
+        # necesita el pk, el módulo de memoria y el botón para vaciarlo.
+        r = self.client.get(reverse('inventario:escanear'))
+        self.assertContains(r, 'data-usuario="%d"' % self.staff.pk)
+        self.assertContains(r, 'js/escaner_memoria.js')
+        self.assertContains(r, 'id="vd-vaciar"')
+
 
 class RecibirEndpointTests(EscanerBase):
     def test_verde(self):

@@ -83,6 +83,7 @@
           {% for valor, etiqueta in metodos %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
         </select>
         <button id="vd-cobrar" type="button" class="btn-g" disabled><i class="bi bi-cash-coin"></i> Cobrar</button>
+        <button id="vd-vaciar" type="button" class="btn-g" hidden><i class="bi bi-trash"></i> Vaciar carrito</button>
       </div>
     </div>
     <div id="vd-msg" class="small mt-2"></div>
@@ -141,10 +142,12 @@
      data-cambio-confirmar="{% url 'inventario:cambio_confirmar' %}"
      data-pedido="{% url 'negocio:pedido_detail' 0 %}"
      data-deshacer="{% url 'inventario:deshacer' %}"
-     data-ficha="{% url 'inventario:par_ficha' 'CODIGO' %}"></div>
+     data-ficha="{% url 'inventario:par_ficha' 'CODIGO' %}"
+     data-usuario="{{ request.user.pk }}"></div>
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/escaner_memoria.js' %}"></script>
 <script src="{% static 'js/inventario_escaner.js' %}"></script>
 <!-- jsQR: decodificador QR puro JS, sin dependencias extra -->
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"
