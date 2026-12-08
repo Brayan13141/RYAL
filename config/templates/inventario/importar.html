@@ -35,6 +35,7 @@
           <select id="f-via" class="form-select" name="via">
             {% for valor, nombre in vias.items %}<option value="{{ valor }}"{% if via == valor %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
           </select>
+          <div class="form-text" id="f-via-ayuda"><i class="bi bi-info-circle"></i> ¿El costo ya incluye el envío? (gorras, Van Cleef…) No lleva vía: no lo captures aquí. Usa el tipo base con stock por cantidad, sin talla ni color.</div>
         </div>
         <div class="col-6 col-md-3">
           <label class="form-label" for="f-flete">Flete por par</label>
