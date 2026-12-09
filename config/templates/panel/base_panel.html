@@ -423,6 +423,31 @@
       }
     }
 
+    /* ── Móvil: nada se sale del ancho de la pantalla ──────────────────────
+       Topbar: el título se recorta con "…" en vez de empujar los botones
+       fuera; el nombre de usuario sobra en móvil (ya sale en "Salir").    */
+    .p-topbar-left { min-width: 0; }
+    .p-topbar h1 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .p-topbar-right { flex-shrink: 0; }
+
+    @media (max-width: 576px) {
+      .p-topbar { padding: 10px 12px; gap: 10px; }
+      .p-topbar-right { gap: 12px; }
+      .p-topbar-user { display: none; }
+    }
+
+    /* Una tabla ancha hace scroll dentro de su caja (la envuelve el script
+       de abajo) en vez de ensanchar la página entera. */
+    .p-table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      max-width: 100%;
+    }
+
+    /* Hijos de grids/flex: sin esto, el contenido ancho (tablas, textos
+       largos) impide que la columna se encoja por debajo de su contenido. */
+    .p-content .p-card { min-width: 0; }
+
     /* ── Cards ── */
     .p-card {
       background: var(--ps);
@@ -436,6 +461,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 10px;
     }
 
     .p-card-head h2 {
@@ -1180,10 +1207,11 @@
 
 <body>
 
-  <!-- Overlay móvil (cierra sidebar al hacer clic fuera) -->
-  <div class="p-mob-overlay" id="mobOverlay"></div>
-
   <div class="p-layout" id="pLayout">
+
+    <!-- Overlay móvil (cierra sidebar al hacer clic fuera). Va DENTRO de
+         .p-layout: el CSS que lo muestra es `.p-layout.mob-open .p-mob-overlay`. -->
+    <div class="p-mob-overlay" id="mobOverlay"></div>
 
     <!-- ── Sidebar ── -->
     <aside class="p-sidebar" id="pSidebar">
@@ -1472,7 +1500,7 @@
             <i class="bi bi-bell"></i>
             <span id="pedidosBellBadge" class="p-bell-badge" style="display:none;">0</span>
           </a>
-          <span>{{ user.first_name|default:user.username }}</span>
+          <span class="p-topbar-user">{{ user.first_name|default:user.username }}</span>
           <form method="post" action="{% url 'account_logout' %}" style="margin:0;">
             {% csrf_token %}
             <button type="submit"><i class="bi bi-box-arrow-right"></i> Salir</button>
@@ -1497,8 +1525,12 @@
       var STORE = 'ryal_panel_sidebar';
       var MOBILE = () => window.innerWidth <= 768;
 
+      function savedCollapsed() {
+        try { return localStorage.getItem(STORE) === 'collapsed'; } catch (e) { return false; }
+      }
+
       // Restaurar estado guardado (solo desktop)
-      if (!MOBILE() && localStorage.getItem(STORE) === 'collapsed') {
+      if (!MOBILE() && savedCollapsed()) {
         layout.classList.add('collapsed');
       }
 
@@ -1507,7 +1539,7 @@
           layout.classList.toggle('mob-open');
         } else {
           var isCollapsed = layout.classList.toggle('collapsed');
-          localStorage.setItem(STORE, isCollapsed ? 'collapsed' : 'open');
+          try { localStorage.setItem(STORE, isCollapsed ? 'collapsed' : 'open'); } catch (e) {}
         }
       });
 
@@ -1515,9 +1547,33 @@
         layout.classList.remove('mob-open');
       });
 
-      // Al cambiar de tamaño: limpiar estado móvil si vuelve a desktop
+      // Al cambiar de tamaño (o girar el teléfono): el rail colapsado es solo
+      // de escritorio; en móvil dejaría el menú abierto sin etiquetas.
       window.addEventListener('resize', function () {
-        if (!MOBILE()) layout.classList.remove('mob-open');
+        if (MOBILE()) {
+          layout.classList.remove('collapsed');
+        } else {
+          layout.classList.remove('mob-open');
+          layout.classList.toggle('collapsed', savedCollapsed());
+        }
+      });
+    })();
+
+    // ── Tablas anchas: scroll horizontal dentro de su caja ───────────────────
+    // Envuelve cada tabla del contenido que no tenga ya un contenedor con
+    // scroll horizontal, para que en móvil no ensanche la página.
+    (function () {
+      var content = document.querySelector('.p-content');
+      if (!content) return;
+      content.querySelectorAll('table').forEach(function (t) {
+        for (var p = t.parentElement; p && p !== content; p = p.parentElement) {
+          var ox = getComputedStyle(p).overflowX;
+          if (ox === 'auto' || ox === 'scroll') return;
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'p-table-scroll';
+        t.parentNode.insertBefore(wrap, t);
+        wrap.appendChild(t);
       });
     })();
 

@@ -11,6 +11,14 @@ extra_js. Nunca redefinir content ni extra_css aquí abajo: borraría la navegac
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/inventario.css' %}">
+{# En línea y no en inventario.css: los estáticos no llevan hash y la caché del navegador lo escondería. #}
+<style>
+  @media (max-width: 575.98px) {
+    /* Montos como "$3,000.00" no caben a 34px en media pantalla de 320. */
+    .inv-stat { min-width: 0; padding: 12px 12px 14px 14px; }
+    .inv-stat-n { font-size: 26px; overflow-wrap: anywhere; }
+  }
+</style>
 {% block inv_css %}{% endblock %}
 {% endblock %}
 

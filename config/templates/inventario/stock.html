@@ -159,6 +159,10 @@
   .inv-descargar > summary::-webkit-details-marker { display: none; }
   .inv-descargar-menu { position: absolute; right: 0; z-index: 20; min-width: 260px; margin-top: 4px; padding: 8px;
     border: 1px solid var(--inv-line-2); border-radius: var(--inv-r-sm); background: var(--inv-raise); }
+  /* En móvil el botón queda a la izquierda: abrir el menú hacia la derecha. */
+  @media (max-width: 575.98px) {
+    .inv-descargar-menu { left: 0; right: auto; max-width: calc(100vw - 24px); }
+  }
   .inv-descargar-menu a { display: block; padding: 8px 10px; border-radius: var(--inv-r-sm); color: var(--inv-ink);
     text-decoration: none; font-size: 13.5px; }
   .inv-descargar-menu a:hover { background: var(--inv-raise-2); }

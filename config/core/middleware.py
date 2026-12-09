@@ -75,8 +75,11 @@ class ContentSecurityPolicyMiddleware:
         "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net connect.facebook.net; "
         "style-src 'self' 'unsafe-inline' cdn.jsdelivr.net fonts.googleapis.com; "
         "font-src 'self' data: fonts.gstatic.com cdn.jsdelivr.net; "
-        "img-src 'self' data: blob: www.facebook.com; "
+        # api.modaverse.vip: foto del proveedor en Pendientes (raw_data.image_url).
+        "img-src 'self' data: blob: www.facebook.com api.modaverse.vip; "
         "connect-src 'self' cdn.jsdelivr.net www.facebook.com; "
+        # Mapa de Google Maps embebido en Inicio y Nosotros.
+        "frame-src https://www.google.com; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'; "

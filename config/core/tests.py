@@ -152,6 +152,40 @@ class ContentSecurityPolicyMiddlewareTests(TestCase):
         img_src = [d for d in csp.split(';') if d.strip().startswith('img-src')][0]
         self.assertIn('www.facebook.com', img_src)
 
+    def _directive(self, name):
+        found = [d.strip() for d in self._csp().split(';') if d.strip().startswith(name + ' ')]
+        return found[0] if found else ''
+
+    def test_frame_src_permite_el_mapa_de_google(self):
+        """Inicio y Nosotros embeben Google Maps en un iframe. Sin frame-src el
+        navegador cae a default-src 'self' y el mapa sale en blanco."""
+        self.assertIn('https://www.google.com', self._directive('frame-src'))
+
+    def test_img_src_permite_las_fotos_del_proveedor_en_pendientes(self):
+        """Pendientes sin imagen local muestran raw_data.image_url, que vive en
+        api.modaverse.vip. Bloqueada, la tarjeta queda sin foto para revisar."""
+        self.assertIn('api.modaverse.vip', self._directive('img-src'))
+
+
+class ScriptsExternosPermitidosPorCSPTests(TestCase):
+    """Un <script src> de un host fuera de script-src no carga y rompe la
+    pantalla en silencio (la etiqueta 58mm quedaba sin QR: cdnjs bloqueado)."""
+
+    def test_todo_script_externo_de_las_plantillas_esta_en_script_src(self):
+        import re
+        from pathlib import Path
+        from django.conf import settings
+        from core.middleware import ContentSecurityPolicyMiddleware as Mw
+        script_src = [d for d in Mw._CSP.split(';') if d.strip().startswith('script-src')][0]
+        permitidos = script_src.split()[1:]
+        malos = []
+        for base in settings.TEMPLATES[0]['DIRS']:
+            for f in Path(base).rglob('*.html'):
+                for host in re.findall(r'<script[^>]+src="https?://([^/"]+)', f.read_text(encoding='utf-8')):
+                    if host not in permitidos:
+                        malos.append(f'{f.name}: {host}')
+        self.assertEqual(malos, [])
+
 
 class PermissionsPolicyHeaderTests(TestCase):
     """Sin `Permissions-Policy` el navegador deja que cualquier iframe o script

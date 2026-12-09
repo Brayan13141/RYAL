@@ -10,6 +10,8 @@
   gap: 18px;
   align-items: start;
 }
+/* Sin min-width:0 la tabla de productos ensancha la columna (y la página) en móvil. */
+.od-grid > * { min-width: 0; }
 @media (max-width: 768px) {
   .od-grid { grid-template-columns: 1fr; }
 }

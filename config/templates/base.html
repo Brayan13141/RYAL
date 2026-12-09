@@ -292,6 +292,12 @@
       color: #fff;
     }
     .ryal-user-menu .dropdown-divider { border-color: #1a1a1a; margin: 4px 0; }
+    /* Con el navbar colapsado (< lg) Bootstrap no usa Popper dentro de .navbar:
+       dropdown-menu-end lo pega al borde derecho del botón, que en móvil está
+       pegado a la izquierda, y el menú se sale de la pantalla. Abrir hacia la derecha. */
+    @media (max-width: 991.98px) {
+      .ryal-user-menu.dropdown-menu-end[data-bs-popper] { left: 0; right: auto; }
+    }
     .ryal-logout-btn {
       width: 100%; text-align: left; background: none; border: none;
       color: rgba(255,100,100,0.8) !important;
