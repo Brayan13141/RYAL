@@ -54,7 +54,7 @@ class GastoForm(forms.ModelForm):
         self.fields['fecha'].initial = datetime.date.today
 
 
-from catalog.models import TipoArticulo, CodigoDescuento, Category
+from catalog.models import SUFIJOS_VIA, TipoArticulo, CodigoDescuento, Category
 from .models import PedidoItem
 
 
@@ -79,6 +79,11 @@ class TipoArticuloForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['padre'].queryset = TipoArticulo.objects.filter(
             padre__isnull=True).exclude(pk=self.instance.pk).order_by('nombre')
+        # En una variante las keywords salen del modelo base (ver clean()).
+        self.fields['keywords'].required = False
+        self.fields['keywords'].help_text += (
+            ' En una variante no se escriben: se generan desde las del modelo base '
+            '(«jordan 4» → «jordan 4 aereo»).')
         # Los colores viven en el modelo base: colores_efectivos(), el alta, el
         # import y el bot leen solo de ahí. Al editar una variante se muestran
         # y se guardan los del base; si no, el color marcado aquí no aparece.
@@ -88,6 +93,16 @@ class TipoArticuloForm(forms.ModelForm):
             self.fields['colores'].help_text = (
                 f'Se guardan en el modelo base «{self._base_de_variante.nombre}» '
                 'y aplican a todas sus vías.')
+
+    def clean(self):
+        datos = super().clean()
+        padre, via = datos.get('padre'), datos.get('via')
+        if padre and via in SUFIJOS_VIA:
+            # Lo escrito se ignora: el base es la única fuente (si no, se desfasan).
+            datos['keywords'] = padre.keywords_para_via(via)
+        elif not (datos.get('keywords') or '').strip() and 'keywords' not in self.errors:
+            self.add_error('keywords', 'Este campo es requerido.')
+        return datos
 
     def save(self, commit=True):
         tipo = super().save(commit=commit)

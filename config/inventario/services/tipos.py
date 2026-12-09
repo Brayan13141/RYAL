@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from catalog.models import SUFIJOS_VIA, TipoArticulo
+from catalog.models import TipoArticulo
 from inventario.models import VIAS, TarifaFlete
 
 LETRA_VIA = {'aereo': 'A', 'maritimo': 'M', 'nacional': 'N'}
@@ -79,12 +79,9 @@ def crear_variante(base: TipoArticulo, via: str, *, prefijo: str | None = None,
         existente = base.variante(via)
         if existente:
             return existente
-        sufijos = SUFIJOS_VIA[via]
-        keywords = ', '.join(
-            f'{kw} {s}' for kw in base.keywords_list for s in sufijos)
         variante = TipoArticulo(
             nombre=f'{base.nombre} {LETRA_VIA[via]}',
-            keywords=keywords,
+            keywords=base.keywords_para_via(via),
             costo=costo if costo is not None else base.costo,
             padre=base, via=via, usa_tallas=True,
             prefijo=prefijo or sugerir_prefijo(base.nombre, via),

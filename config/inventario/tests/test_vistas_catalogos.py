@@ -162,12 +162,14 @@ class TipoArticuloFormTests(TestCase):
         self.assertEqual(t.prefijo, 'JD4')
         self.assertTrue(t.usa_tallas)
 
-    def test_error_de_keyword_de_via(self):
+    def test_keyword_de_via_mal_escrita_se_reemplaza_por_la_del_base(self):
+        # Antes el form la rechazaba; ahora las keywords de una variante salen del base
+        # (test_keywords_variantes). La regla del sufijo sigue en el modelo.
         base = _base()
         f = TipoArticuloForm({'nombre': 'Jordan 4 A', 'keywords': 'jordan 4 a', 'costo': '540',
                               'padre': base.pk, 'via': 'aereo', 'usa_tallas': 'on'})
-        self.assertFalse(f.is_valid())
-        self.assertIn('keywords', f.errors)
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual(f.save().keywords, base.keywords_para_via('aereo'))
 
     def test_padre_solo_modelos_base(self):
         base = _base()

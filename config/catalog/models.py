@@ -699,6 +699,7 @@ class TipoArticulo(models.Model):
                                     f'"{otro.nombre}" — dos tipos no pueden compartir '
                                     'la misma keyword exacta (usa una más específica).',
                     })
+        self._clean_keywords_de_variantes()
         # Antes de _clean_variante: si no, su error genérico tapa el de esta regla.
         if self.padre_id and self.foto:
             raise ValidationError(
@@ -742,6 +743,12 @@ class TipoArticulo(models.Model):
         if self.pk and TipoArticulo.objects.filter(padre_id=self.pk).exists():
             raise ValidationError({
                 'padre': 'Este tipo ya tiene variantes: no puede volverse variante.'})
+        # El escáner y las descargas leen los precios del modelo base: en la variante
+        # quedarían guardados pero nadie los vería.
+        if self.pk and self.precios_venta.exists():
+            raise ValidationError({
+                'padre': 'Este tipo tiene precios de venta propios: pásalos al modelo base '
+                         f'«{self.padre.nombre}» (Catálogos → Precios) antes de volverlo variante.'})
         if TipoArticulo.objects.filter(
                 padre_id=self.padre_id, via=self.via).exclude(pk=self.pk).exists():
             raise ValidationError({
@@ -763,10 +770,58 @@ class TipoArticulo(models.Model):
                 raise ValidationError({
                     'prefijo': 'El prefijo son 2 a 5 letras o números, sin guiones.'})
 
+    def _clean_keywords_de_variantes(self):
+        """Las keywords que tendrán las variantes de este base tampoco pueden repetir
+        las de otro tipo: se regeneran al guardar (ver `_sincronizar_variantes`)."""
+        from django.core.exceptions import ValidationError
+        if not self.pk or self.padre_id:
+            return
+        variantes = list(TipoArticulo.objects.filter(padre_id=self.pk))
+        if not variantes:
+            return
+        familia = [self.pk, *(v.pk for v in variantes)]
+        ajenas = {' '.join(kw.split()).lower(): otro.nombre
+                  for otro in TipoArticulo.objects.exclude(pk__in=familia)
+                  for kw in otro.keywords_list}
+        for v in variantes:
+            for kw in self.keywords_para_via(v.via).split(', '):
+                if kw in ajenas:
+                    raise ValidationError({
+                        'keywords': f'Su variante {v.nombre} tendría la keyword "{kw}", que ya '
+                                    f'usa "{ajenas[kw]}". Usa una keyword más específica.'})
+
+    def keywords_para_via(self, via: str) -> str:
+        """Keywords de la variante `via` de este base: cada keyword + cada sufijo de la vía,
+        sin repetir las que solo difieren en mayúsculas o espacios."""
+        tallos = dict.fromkeys(' '.join(kw.split()).lower() for kw in self.keywords_list)
+        return ', '.join(f'{kw} {s}' for kw in tallos for s in SUFIJOS_VIA[via])
+
     def save(self, *args, **kwargs):
         # '' no es único: dos tipos sin prefijo chocarían. Vacío = NULL.
         self.prefijo = self.prefijo.strip().upper() if self.prefijo else None
+        antes = (TipoArticulo.objects.filter(pk=self.pk).values('nombre', 'keywords').first()
+                 if self.pk and not self.padre_id else None)
         super().save(*args, **kwargs)
+        if antes:
+            self._sincronizar_variantes(antes)
+
+    def _sincronizar_variantes(self, antes):
+        """El base es la fuente del nombre y las keywords de sus variantes."""
+        from inventario.services.tipos import LETRA_VIA
+        cambio_kw = antes['keywords'] != self.keywords
+        cambio_nombre = antes['nombre'] != self.nombre
+        if not (cambio_kw or cambio_nombre):
+            return
+        for v in TipoArticulo.objects.filter(padre_id=self.pk):
+            campos = {}
+            if cambio_kw:
+                campos['keywords'] = self.keywords_para_via(v.via)
+            letra = LETRA_VIA.get(v.via)
+            # Solo el nombre automático «<base> A/M/N»; uno puesto a mano se respeta.
+            if cambio_nombre and letra and v.nombre == f'{antes["nombre"]} {letra}':
+                campos['nombre'] = f'{self.nombre} {letra}'
+            if campos:
+                TipoArticulo.objects.filter(pk=v.pk).update(**campos)
 
     @property
     def es_variante(self) -> bool:
