@@ -281,10 +281,12 @@ class OrderItemChange(models.Model):
     AGREGAR = 'agregar'
     QUITAR = 'quitar'
     CANTIDAD = 'cantidad'
+    PRECIO = 'precio'
     ACCION_CHOICES = [
         (AGREGAR, 'Agregar'),
         (QUITAR, 'Quitar'),
         (CANTIDAD, 'Cambiar cantidad'),
+        (PRECIO, 'Sincronizar precio'),
     ]
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='item_changes')
