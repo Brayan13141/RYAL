@@ -83,6 +83,16 @@ def catalog_hub(request):
     return render(request, 'catalog/hub.html', {'categories': categories})
 
 
+def _tarjeta_subcategoria(sub):
+    """Tarjeta del hub, o None si la subcategoría no tiene productos activos:
+    una tarjeta que lleva a una lista vacía solo estorba (ver
+    SubcategoriaVaciaEnElHubTests)."""
+    n = sub.products.filter(is_active=True).count()
+    if not n:
+        return None
+    return {'obj': sub, 'cover_url': _category_cover(sub), 'product_count': n}
+
+
 def category_hub(request, cat_slug):
     parent = get_object_or_404(Category, slug=cat_slug, parent=None, is_active=True)
 
@@ -98,23 +108,20 @@ def category_hub(request, cat_slug):
             subcats = []
             for sub in sec.categories.filter(is_active=True).order_by('display_order', 'name'):
                 assigned_pks.add(sub.pk)
-                subcats.append({
-                    'obj': sub,
-                    'cover_url': _category_cover(sub),
-                    'product_count': sub.products.filter(is_active=True).count(),
-                })
-            sections_data.append({'section': sec, 'subcats': subcats})
+                tarjeta = _tarjeta_subcategoria(sub)
+                if tarjeta:
+                    subcats.append(tarjeta)
+            if subcats:
+                sections_data.append({'section': sec, 'subcats': subcats})
 
         unassigned = [
-            {
-                'obj': sub,
-                'cover_url': _category_cover(sub),
-                'product_count': sub.products.filter(is_active=True).count(),
-            }
-            for sub in parent.subcategories
-                              .filter(is_active=True)
-                              .exclude(pk__in=assigned_pks)
-                              .order_by('display_order', 'name')
+            t for t in (
+                _tarjeta_subcategoria(sub)
+                for sub in parent.subcategories
+                                 .filter(is_active=True)
+                                 .exclude(pk__in=assigned_pks)
+                                 .order_by('display_order', 'name')
+            ) if t
         ]
         return render(request, 'catalog/category_hub.html', {
             'parent': parent,
@@ -123,17 +130,10 @@ def category_hub(request, cat_slug):
         })
 
     subcats_qs = parent.subcategories.filter(is_active=True).order_by('display_order', 'name')
-    if not subcats_qs.exists():
+    subcategories = [t for t in (_tarjeta_subcategoria(sub) for sub in subcats_qs) if t]
+    if not subcategories:
         return product_list(request, cat_slug=cat_slug)
 
-    subcategories = [
-        {
-            'obj': sub,
-            'cover_url': _category_cover(sub),
-            'product_count': sub.products.filter(is_active=True).count(),
-        }
-        for sub in subcats_qs
-    ]
     return render(request, 'catalog/category_hub.html', {
         'parent': parent,
         'subcategories': subcategories,

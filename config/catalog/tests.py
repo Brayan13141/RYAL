@@ -3070,3 +3070,45 @@ class CoberturaPreciosTests(TestCase):
         self.assertTrue(precios_suficientes([{'price_mxn': 1.0}, {'price_mxn': 0}]))
         self.assertFalse(precios_suficientes([{'price_mxn': 1.0}, {'price_mxn': 0}, {}]))
         self.assertTrue(precios_suficientes([]))  # nada que escribir no es un fallo de precios
+
+
+
+from catalog.models import Section  # noqa: E402
+
+
+class SubcategoriaVaciaEnElHubTests(TestCase):
+    """2026-12-10: al dar de baja las gorras que Modaverse despublicó, el hub de
+    Gorra siguió mostrando ~20 tarjetas («Sombrero de ala plana AA01»…) que
+    llevaban a listas vacías. Una subcategoría sin productos activos no se muestra."""
+
+    def setUp(self):
+        self.gorra = Category.objects.create(name='Gorra', slug='gorra', is_active=True)
+        self.llena = Category.objects.create(name='Llena', slug='llena', parent=self.gorra, is_active=True)
+        self.vacia = Category.objects.create(name='Vacia', slug='vacia', parent=self.gorra, is_active=True)
+        self.dada_de_baja = Category.objects.create(
+            name='Baja', slug='baja', parent=self.gorra, is_active=True)
+        self._producto('RYL-CAP-1', self.llena, activo=True)
+        self._producto('RYL-CAP-2', self.dada_de_baja, activo=False)
+
+    def _producto(self, sku, cat, activo):
+        Product.objects.create(sku=sku, name=sku, category=cat, base_price=Decimal('100'),
+                               is_active=activo, supplier_url=f'https://x/{sku}')
+
+    def _url(self):
+        return reverse('catalog:category', args=['gorra'])
+
+    def test_sin_secciones_solo_salen_las_que_tienen_productos(self):
+        res = self.client.get(self._url())
+        self.assertEqual([s['obj'] for s in res.context['subcategories']], [self.llena])
+
+    def test_con_secciones_se_omiten_las_vacias_en_la_seccion_y_fuera_de_ella(self):
+        sec = Section.objects.create(name='Clásicas', parent=self.gorra)
+        sec.categories.add(self.llena, self.vacia)
+        res = self.client.get(self._url())
+        self.assertEqual([s['obj'] for s in res.context['sections_data'][0]['subcats']], [self.llena])
+        self.assertEqual(res.context['unassigned'], [])
+
+    def test_si_todas_estan_vacias_cae_a_la_lista_de_productos(self):
+        Product.objects.filter(sku='RYL-CAP-1').update(is_active=False)
+        res = self.client.get(self._url())
+        self.assertTemplateNotUsed(res, 'catalog/category_hub.html')
