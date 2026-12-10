@@ -3112,3 +3112,80 @@ class SubcategoriaVaciaEnElHubTests(TestCase):
         Product.objects.filter(sku='RYL-CAP-1').update(is_active=False)
         res = self.client.get(self._url())
         self.assertTemplateNotUsed(res, 'catalog/category_hub.html')
+
+
+class CotizarTests(TestCase):
+    """cotizar(): precio de hoy de cada renglón vía /pricing/quotes (exige sesión)."""
+
+    class _Resp:
+        def __init__(self, data):
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    class _Client:
+        def __init__(self, respuestas):
+            self.respuestas = list(respuestas)
+            self.calls = []
+
+        def post(self, url, json=None, **kw):
+            self.calls.append((url, json))
+            return CotizarTests._Resp(self.respuestas.pop(0))
+
+    @staticmethod
+    def _ok(precios):
+        return {'success': True, 'data': [
+            {'productId': f'P{i}', 'currency': 'MXN', 'formula': False, 'unitPrice': p}
+            for i, p in enumerate(precios)
+        ]}
+
+    def test_cotiza_en_orden(self):
+        from catalog.modaverse_api import cotizar
+        c = self._Client([self._ok([1084.0, 297.0])])
+        precios = cotizar([('PA', []), ('PB', ['S1'])], c)
+        self.assertEqual(precios, [Decimal('1084'), Decimal('297')])
+        url, payload = c.calls[0]
+        self.assertTrue(url.endswith('/pricing/quotes'))
+        self.assertEqual(payload['currency'], 'MXN')
+        self.assertEqual(payload['items'], [
+            {'productId': 'PA', 'specificationIds': []},
+            {'productId': 'PB', 'specificationIds': ['S1']},
+        ])
+
+    def test_lotes_de_100(self):
+        from catalog.modaverse_api import cotizar
+        c = self._Client([self._ok([10.0] * 100), self._ok([20.0] * 50)])
+        precios = cotizar([(f'P{i}', []) for i in range(150)], c)
+        self.assertEqual(len(c.calls), 2)
+        self.assertEqual(len(c.calls[0][1]['items']), 100)
+        self.assertEqual(len(c.calls[1][1]['items']), 50)
+        self.assertEqual(len(precios), 150)
+        self.assertEqual(precios[149], Decimal('20'))
+
+    def test_item_con_error(self):
+        from catalog.modaverse_api import cotizar, CotizacionFallida
+        data = self._ok([1084.0, 0])
+        data['data'][1] = {'productId': 'P1', 'error': 'spec no existe'}
+        with self.assertRaises(CotizacionFallida) as ctx:
+            cotizar([('PA', []), ('PB', [])], self._Client([data]))
+        self.assertEqual(ctx.exception.indice, 1)
+        self.assertIn('spec no existe', str(ctx.exception))
+
+    def test_precio_vacio(self):
+        from catalog.modaverse_api import cotizar, CotizacionFallida
+        for precio in (None, 0):
+            with self.subTest(precio=precio), self.assertRaises(CotizacionFallida):
+                cotizar([('PA', [])], self._Client([self._ok([precio])]))
+
+    def test_respuesta_sin_exito(self):
+        from catalog.modaverse_api import cotizar, ModaverseUnavailable
+        c = self._Client([{'success': False, 'message': 'UserErrorEnum.USER_NOT_Token'}])
+        with self.assertRaises(ModaverseUnavailable):
+            cotizar([('PA', [])], c)
+
+    def test_sesion_sin_credenciales(self):
+        from catalog.modaverse_api import new_session_client, ModaverseUnavailable
+        env = {k: v for k, v in os.environ.items() if not k.startswith('MODAVERSE_')}
+        with patch.dict(os.environ, env, clear=True), self.assertRaises(ModaverseUnavailable):
+            new_session_client()

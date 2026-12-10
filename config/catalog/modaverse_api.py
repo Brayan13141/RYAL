@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Cliente de la API pública de modaverse.vip.
+"""Cliente de la API de modaverse.vip.
 
-Hoy la API no pide autenticación. Si algún día la pide, el punto de cambio es
-este módulo y nada más: por eso el cliente HTTP vive separado del armador del
-carrito. Ver la sección "Contingencia" del spec.
+El detalle de producto sigue siendo público, pero desde ~2026-12-09 los precios
+exigen sesión: `/pricing/quotes` responde USER_NOT_Token sin el header
+X-Access-Token. `new_session_client()` inicia sesión con MODAVERSE_USER /
+MODAVERSE_PASSWORD del entorno; el cliente HTTP sigue separado del armador del
+carrito.
 """
+import os
+from decimal import Decimal, InvalidOperation
+
 import httpx
 
 API_BASE = 'https://api.modaverse.vip/kkd_boot'
@@ -91,3 +96,71 @@ def _post_with_retry(client, path: str, payload: dict):
             continue
         return resp
     raise ModaverseUnavailable(f'La API no respondió tras 2 intentos ({ultimo}).')
+
+
+_LOTE_COTIZACION = 100
+
+
+class CotizacionFallida(ModaverseUnavailable):
+    """Modaverse no cotizó un renglón; `indice` es su posición en la lista pedida."""
+
+    def __init__(self, indice: int, mensaje: str):
+        super().__init__(mensaje)
+        self.indice = indice
+
+
+def new_session_client() -> httpx.Client:
+    """Cliente con sesión iniciada (header X-Access-Token).
+
+    Lanza ModaverseUnavailable si faltan las credenciales o el login falla; el
+    mensaje nunca incluye la contraseña.
+    """
+    from catalog.modaverse import ModaverseLoginError, modaverse_login
+    client = new_client()
+    try:
+        token = modaverse_login(
+            client, API_BASE,
+            os.environ.get('MODAVERSE_USER'), os.environ.get('MODAVERSE_PASSWORD'),
+        )
+    except (ModaverseLoginError, httpx.HTTPError, ValueError) as exc:
+        client.close()
+        raise ModaverseUnavailable(str(exc)) from exc
+    client.headers['X-Access-Token'] = token
+    return client
+
+
+def cotizar(renglones: list, client) -> list:
+    """Precio unitario de hoy (Decimal, MXN) de cada (productId, specificationIds).
+
+    Mismo orden que `renglones`, en lotes de 100 como el carrito de Modaverse.
+    Lanza ModaverseUnavailable si la respuesta no es exitosa y CotizacionFallida
+    si un renglón viene con error o sin precio.
+    """
+    precios = []
+    for inicio in range(0, len(renglones), _LOTE_COTIZACION):
+        lote = renglones[inicio:inicio + _LOTE_COTIZACION]
+        resp = client.post(API_BASE + '/pricing/quotes', json={
+            'currency': 'MXN',
+            'items': [{'productId': pid, 'specificationIds': list(specs)} for pid, specs in lote],
+        })
+        try:
+            data = resp.json()
+        except ValueError:
+            raise ModaverseUnavailable('La cotización de Modaverse no respondió JSON.')
+        if not data.get('success'):
+            raise ModaverseUnavailable(f'Modaverse rechazó la cotización: {data.get("message")}')
+        cotizaciones = data.get('data') or []
+        if len(cotizaciones) != len(lote):
+            raise ModaverseUnavailable('Modaverse devolvió una cotización incompleta.')
+        for desfase, q in enumerate(cotizaciones):
+            indice = inicio + desfase
+            if q.get('error'):
+                raise CotizacionFallida(indice, f'Modaverse no cotizó el renglón: {q["error"]}')
+            try:
+                precio = Decimal(str(q.get('unitPrice')))
+            except (InvalidOperation, TypeError, ValueError):
+                precio = None
+            if precio is None or not precio.is_finite() or precio <= 0:
+                raise CotizacionFallida(indice, 'Modaverse no dio precio para el renglón.')
+            precios.append(precio)
+    return precios
