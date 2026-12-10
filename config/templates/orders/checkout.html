@@ -76,7 +76,7 @@
           <label class="form-label" style="font-family:var(--f-mono);font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-3);">
             Teléfono (WhatsApp) *
           </label>
-          <input type="tel" name="telefono" required maxlength="10" pattern="[0-9]{10}"
+          <input type="tel" name="telefono" required inputmode="tel" autocomplete="tel"
                  value="{{ profile.phone|default:'' }}"
                  placeholder="10 dígitos"
                  class="form-control ryal-input">
@@ -149,7 +149,7 @@
             Teléfono (WhatsApp) *
           </label>
           <input type="tel" name="telefono" required placeholder="10 dígitos"
-                 maxlength="10" pattern="[0-9]{10}"
+                 inputmode="tel" autocomplete="tel"
                  class="form-control ryal-input">
         </div>
 

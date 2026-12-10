@@ -1,4 +1,5 @@
 import json
+import re
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -826,3 +827,60 @@ class CheckoutAvisoSinCuentaTests(TestCase):
         # control: la página sí trae el carrito, no es un checkout vacío
         self.assertContains(res, "Gorra SC")
         self.assertNotContains(res, self.AVISO)
+
+
+@override_settings(RATELIMIT_ENABLE=False)
+class CheckoutTelefonoFormatoLibreTests(TestCase):
+    """El cliente escribe el teléfono como quiera (espacios, +52, paréntesis,
+    autollenado del iPhone): el servidor lo limpia a 10 dígitos. Antes el
+    pattern/maxlength del HTML bloqueaba el envío sin que el cliente entendiera
+    por qué, y ningún pedido llegaba al servidor."""
+
+    def setUp(self):
+        self.cat = Category.objects.create(name="Bolsos TF", slug="bolsos-tf")
+        self.product = Product.objects.create(
+            sku="RYL-TF-1", name="Bolso TF", category=self.cat,
+            base_price=Decimal("100"),
+        )
+        self.url = reverse("orders:checkout_confirm")
+
+    def _set_cart(self):
+        session = self.client.session
+        session["cart"] = {
+            f"{self.product.pk}_none": {
+                "product_id": self.product.pk, "variant_id": None, "image_pk": None,
+                "variant_name": "", "quantity": 1, "price": 100.0,
+            }
+        }
+        session.save()
+
+    def test_formatos_comunes_crean_el_pedido_con_10_digitos(self):
+        for tel in [
+            "4451129186", "445 112 9186", "+52 445 112 9186",
+            "(445) 112-9186", "524451129186", "+52 1 445 112 9186",
+            " 445-112-9186 ",
+        ]:
+            with self.subTest(tel=tel):
+                Order.objects.all().delete()
+                self._set_cart()
+                self.client.post(self.url, {"nombre": "Ana", "telefono": tel})
+                order = Order.objects.get()
+                self.assertEqual(order.customer_phone, "4451129186")
+
+    def test_numeros_invalidos_no_crean_pedido_y_avisan(self):
+        for tel in ["123", "445112918", "44511291861", "12345678901234", "abc"]:
+            with self.subTest(tel=tel):
+                self._set_cart()
+                res = self.client.post(self.url, {"nombre": "Ana", "telefono": tel}, follow=True)
+                self.assertEqual(Order.objects.count(), 0)
+                self.assertContains(res, "10 dígitos")
+
+    def test_el_html_no_bloquea_el_envio_por_formato(self):
+        self._set_cart()
+        html = self.client.get(reverse("orders:checkout")).content.decode()
+        inputs = re.findall(r'<input[^>]*name="telefono"[^>]*>', html)
+        self.assertTrue(inputs)
+        for tag in inputs:
+            self.assertNotIn("pattern=", tag)
+            self.assertNotIn("maxlength=", tag)
+            self.assertIn('type="tel"', tag)

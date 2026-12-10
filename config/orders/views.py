@@ -1,5 +1,4 @@
 import json
-import re
 import uuid
 from datetime import timedelta
 
@@ -14,7 +13,7 @@ from django_ratelimit.decorators import ratelimit
 
 from core.ratelimit import client_ip as _client_ip
 
-from negocio.phone import normalize_telefono
+from negocio.phone import normalize_telefono, telefono_mx_10
 from catalog.models import Product, ProductImage
 from .models import Order, OrderItem, SavedCartItem
 from .notifications import notify_new_order_async
@@ -426,9 +425,11 @@ def checkout_confirm(request):
     if not nombre or not telefono:
         return redirect('orders:checkout')
 
-    # Server-side phone validation — 10 digits only (matches client-side pattern)
-    if not re.fullmatch(r'\d{10}', telefono):
-        messages.error(request, 'El número de teléfono debe tener exactamente 10 dígitos.')
+    # El cliente escribe el teléfono como quiera (espacios, +52, autollenado);
+    # aquí se limpia a 10 dígitos. El HTML no valida formato a propósito.
+    telefono = telefono_mx_10(telefono)
+    if telefono is None:
+        messages.error(request, 'El número de teléfono debe tener 10 dígitos (por ejemplo 445 112 9186).')
         return redirect('orders:checkout')
 
     violations = _get_category_violations(cart)
