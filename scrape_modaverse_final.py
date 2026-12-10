@@ -18,6 +18,7 @@ Uso:
 
 import argparse
 import json
+import os
 import re
 import io
 import sys
@@ -39,6 +40,7 @@ except ImportError:
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'config'))
 from catalog.modaverse import (  # noqa: E402
     parse_specifications, merge_scraped_products, status_proveedor, nombre_categoria, fusionar_arbol,
+    modaverse_login, ModaverseLoginError, cobertura_precios, precios_suficientes,
 )
 
 # ─── Argumentos ───────────────────────────────────────────────────────────────
@@ -121,6 +123,25 @@ HEADERS = {
                         'AppleWebKit/537.36 (KHTML, like Gecko) '
                         'Chrome/124.0.0.0 Safari/537.36'),
 }
+
+# Sin sesión la API esconde los precios (unitPrice=None): iniciar sesión es
+# obligatorio, y si falla se aborta en vez de bajar un catálogo sin precios.
+# El cron hereda el .env por Django; a mano se carga aquí.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent / '.env')
+except ImportError:
+    pass
+if not _args.list:
+    try:
+        HEADERS['X-Access-Token'] = modaverse_login(
+            httpx, API_BASE,
+            os.environ.get('MODAVERSE_USER'), os.environ.get('MODAVERSE_PASSWORD'),
+        )
+        print("Sesión de Modaverse iniciada: el scrape trae precios.", flush=True)
+    except (ModaverseLoginError, httpx.HTTPError, ValueError) as e:
+        print(f"ERROR: {e}", flush=True)
+        sys.exit(1)
 
 results = {
     "source":    "modaverse.vip",
@@ -509,6 +530,13 @@ if _reparados:
         log(f"  {_p['sku']}: {_antes.get('category')!r} → {_p.get('category')!r}")
     if len(_reparados) > 10:
         log(f"  … y {len(_reparados) - 10} más")
+
+_con_precio, _bajados = cobertura_precios(all_mapped)
+log(f"\nPrecios: {_con_precio}/{_bajados} productos bajados en esta corrida traen precio")
+if not precios_suficientes(all_mapped):
+    log("ERROR: menos de la mitad trae precio (¿la sesión de Modaverse no sirvió?). "
+        "NO se escribe el JSON para no perder precios.")
+    sys.exit(1)
 
 if _args.dry_run:
     log(f"\n--dry-run: NO se escribió {OUTPUT_PATH} (quedaría en {len(final_products)} productos)")

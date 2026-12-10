@@ -285,3 +285,47 @@ def fusionar_arbol(vivo, previo):
                 subs.append({**s, 'oculta': True})
         fusion.append({**cat, 'subcategories': subs})
     return fusion
+
+
+class ModaverseLoginError(RuntimeError):
+    """El scraper no pudo iniciar sesión en Modaverse."""
+
+
+def modaverse_login(client, api_base, user, password):
+    """Inicia sesión y devuelve el accessToken para el header X-Access-Token.
+
+    Desde ~2026-12-09 la API esconde `unitPrice` a quien no tiene sesión: sin
+    token el scraper baja el catálogo con todos los precios vacíos y ningún
+    precio se vuelve a sincronizar. Por eso un fallo aquí debe detener el scrape.
+    `client` es cualquier objeto con `.post()` estilo httpx. El mensaje de error
+    nunca incluye la contraseña.
+    """
+    if not user or not password:
+        raise ModaverseLoginError(
+            'Faltan MODAVERSE_USER / MODAVERSE_PASSWORD en el .env: sin sesión '
+            'Modaverse no manda precios.'
+        )
+    data = client.post(
+        f'{api_base}/user/login',
+        json={'userAccount': user, 'password': password},
+        timeout=30,
+    ).json() or {}
+    token = (data.get('data') or {}).get('accessToken') if data.get('success') else None
+    if not token:
+        raise ModaverseLoginError(
+            f'Modaverse rechazó el login de {user}: {data.get("message") or "sin token"}'
+        )
+    return token
+
+
+def cobertura_precios(products):
+    """(con precio, total) de una lista de productos del JSON del scraper."""
+    con = sum(1 for p in products if (p.get('price_mxn') or 0) > 0)
+    return con, len(products)
+
+
+def precios_suficientes(products, minimo=0.5):
+    """False si menos de `minimo` de los productos trae precio: señal de que la
+    sesión no sirvió y el scrape no debe pisar el JSON con precios vacíos."""
+    con, total = cobertura_precios(products)
+    return total == 0 or con / total >= minimo

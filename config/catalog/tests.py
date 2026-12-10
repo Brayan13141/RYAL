@@ -3008,3 +3008,65 @@ class FusionarArbolTests(TestCase):
     def test_no_muta_el_arbol_vivo(self):
         fusionar_arbol(self.VIVO, self.PREVIO)
         self.assertEqual(len(self.VIVO[0]['subcategories']), 1)
+
+
+class ModaverseLoginTests(TestCase):
+    """Desde ~2026-12-09 Modaverse esconde unitPrice si no hay sesión: el scraper
+    tiene que iniciar sesión o baja el catálogo sin precios."""
+
+    class _Resp:
+        def __init__(self, data):
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    class _Client:
+        def __init__(self, data):
+            self.data = data
+            self.calls = []
+
+        def post(self, url, json=None, timeout=None):
+            self.calls.append((url, json))
+            return ModaverseLoginTests._Resp(self.data)
+
+    def test_devuelve_el_access_token(self):
+        from catalog.modaverse import modaverse_login
+        c = self._Client({'success': True, 'data': {'accessToken': 'tok-1', 'password': 'x'}})
+        self.assertEqual(modaverse_login(c, 'https://api', 'u', 'p'), 'tok-1')
+        self.assertEqual(c.calls, [('https://api/user/login', {'userAccount': 'u', 'password': 'p'})])
+
+    def test_sin_credenciales_falla_sin_llamar(self):
+        from catalog.modaverse import modaverse_login, ModaverseLoginError
+        c = self._Client({})
+        for user, pwd in (('', 'p'), ('u', ''), (None, None)):
+            with self.subTest(user=user, pwd=pwd), self.assertRaises(ModaverseLoginError):
+                modaverse_login(c, 'https://api', user, pwd)
+        self.assertEqual(c.calls, [])
+
+    def test_login_rechazado_falla_sin_filtrar_la_contrasena(self):
+        from catalog.modaverse import modaverse_login, ModaverseLoginError
+        c = self._Client({'success': False, 'message': '密码错误', 'data': None})
+        with self.assertRaises(ModaverseLoginError) as ctx:
+            modaverse_login(c, 'https://api', 'u', 'secreta-123')
+        self.assertIn('密码错误', str(ctx.exception))
+        self.assertNotIn('secreta-123', str(ctx.exception))
+
+    def test_respuesta_sin_token_falla(self):
+        from catalog.modaverse import modaverse_login, ModaverseLoginError
+        c = self._Client({'success': True, 'data': {}})
+        with self.assertRaises(ModaverseLoginError):
+            modaverse_login(c, 'https://api', 'u', 'p')
+
+
+class CoberturaPreciosTests(TestCase):
+    def test_cuenta_los_que_traen_precio(self):
+        from catalog.modaverse import cobertura_precios
+        ps = [{'price_mxn': 100.0}, {'price_mxn': 0.0}, {'price_mxn': None}, {}]
+        self.assertEqual(cobertura_precios(ps), (1, 4))
+
+    def test_suficientes_con_la_mitad_o_mas(self):
+        from catalog.modaverse import precios_suficientes
+        self.assertTrue(precios_suficientes([{'price_mxn': 1.0}, {'price_mxn': 0}]))
+        self.assertFalse(precios_suficientes([{'price_mxn': 1.0}, {'price_mxn': 0}, {}]))
+        self.assertTrue(precios_suficientes([]))  # nada que escribir no es un fallo de precios
