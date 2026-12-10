@@ -14,6 +14,7 @@ from catalog.models import Product, ProductImage
 from orders import edicion
 from orders.edicion import EdicionRechazada
 from orders.models import Order, OrderItem
+from orders.sincronizar_precios import SincronizacionRechazada, aplicar, proponer
 from panel.views import _staff
 
 _PRECIO_MAX = Decimal('999999.99')
@@ -205,5 +206,48 @@ def order_item_remove(request, pk, item_pk):
     try:
         edicion.quitar_renglon(order, request.user, item)
     except EdicionRechazada as e:
+        return _error(str(e))
+    return _totales(order)
+
+
+# ── Sincronizar precios contra Modaverse ─────────────────────────────────
+
+def _dinero(valor):
+    return None if valor is None else f'{valor:.2f}'
+
+
+@_staff
+@require_GET
+def order_prices_preview(request, pk):
+    """Cotiza en Modaverse y devuelve el antes/después de cada renglón; no guarda."""
+    order = get_object_or_404(Order, pk=pk)
+    try:
+        prop = proponer(order)
+    except SincronizacionRechazada as e:
+        return _error(str(e))
+    return JsonResponse({
+        'ok': True,
+        'renglones': [{
+            'descripcion': edicion._descripcion(r.item),
+            'estado': r.estado,
+            'cantidad': r.item.quantity,
+            'costo_antes': _dinero(r.costo_antes),
+            'costo_despues': _dinero(r.costo_despues),
+            'precio_antes': _dinero(r.precio_antes),
+            'precio_despues': _dinero(r.precio_despues),
+        } for r in prop.renglones],
+        'total_antes': _dinero(prop.total_antes),
+        'total_despues': _dinero(prop.total_despues),
+    })
+
+
+@_staff
+@require_POST
+def order_prices_apply(request, pk):
+    """Vuelve a cotizar y guarda costo y precio de cada renglón (todo o nada)."""
+    order = get_object_or_404(Order, pk=pk)
+    try:
+        aplicar(order, request.user)
+    except SincronizacionRechazada as e:
         return _error(str(e))
     return _totales(order)

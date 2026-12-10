@@ -125,11 +125,20 @@
     <div class="p-card">
       <div class="p-card-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <h2>Productos ({{ order.total_items }} items)</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        {% if sincronizable %}
+        <button type="button" id="btnSincPrecios" class="btn-o btn-sm"
+                data-url="{% url 'panel:order_prices_preview' order.pk %}"
+                data-apply="{% url 'panel:order_prices_apply' order.pk %}">
+          <i class="bi bi-arrow-repeat"></i> Sincronizar precios
+        </button>
+        {% endif %}
         {% if editable %}
         <button type="button" id="btnAbrirAgregar" class="btn-g btn-sm">
           <i class="bi bi-plus-lg"></i> Agregar producto
         </button>
         {% endif %}
+        </div>
       </div>
       {% if not editable and motivo_no_editable and order.status == 'pending' or not editable and motivo_no_editable and order.status == 'confirmed' %}
       <div style="padding:8px 16px;font-size:12px;color:#888;">{{ motivo_no_editable }}</div>
@@ -454,6 +463,25 @@
         <button type="button" id="oeAtras" class="btn-o">Cambiar producto</button>
         <button type="button" id="oeGuardar" class="btn-g" style="flex:1;"><i class="bi bi-plus-lg"></i> Agregar al pedido</button>
       </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if sincronizable %}
+<!-- Modal: sincronizar precios -->
+<div class="oe-modal" id="spModal" role="dialog" aria-modal="true" aria-label="Sincronizar precios">
+  <div class="oe-box" style="max-width:720px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2 style="margin:0;font-size:16px;color:#ddd;">Sincronizar precios con Modaverse</h2>
+      <button type="button" class="btn-o btn-sm" id="spCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div id="spEstado" style="margin-top:12px;font-size:13px;color:#aaa;">Cotizando en Modaverse…</div>
+    <div id="spTabla" style="overflow-x:auto;margin-top:10px;"></div>
+    <div id="spMsg" style="display:none;margin-top:8px;font-size:12px;color:#e05560;"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+      <button type="button" id="spCancelar" class="btn-o">Cancelar</button>
+      <button type="button" id="spAplicar" class="btn-g" style="flex:1;" disabled><i class="bi bi-check-lg"></i> Aplicar</button>
     </div>
   </div>
 </div>
@@ -1060,6 +1088,73 @@ oeGuardar.addEventListener('click', async () => {
   if (d.ok) { window.location.reload(); return; }
   fallo(d.error || 'No se pudo agregar.');
 });
+{% endif %}
+
+{% if sincronizable %}
+// ── Sincronizar precios ──────────────────────────────────────────────────────
+(() => {
+  const btn = document.getElementById('btnSincPrecios');
+  const modal = document.getElementById('spModal');
+  const estado = document.getElementById('spEstado');
+  const tabla = document.getElementById('spTabla');
+  const msg = document.getElementById('spMsg');
+  const btnAplicar = document.getElementById('spAplicar');
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $ = (v) => v == null ? '—' : '$' + Number(v).toLocaleString('es-MX', {minimumFractionDigits: 2});
+  const flecha = (a, d) => a === d ? $(d) : `<span style="color:#888;">${$(a)}</span> → <b>${$(d)}</b>`;
+  const ETIQUETA = { cambia: '', igual: 'sin cambio', no_modaverse: 'no es de Modaverse · sin cambio' };
+
+  const cerrar = () => modal.classList.remove('open');
+  const error = (t) => { msg.textContent = t; msg.style.display = 'block'; };
+  document.getElementById('spCerrar').addEventListener('click', cerrar);
+  document.getElementById('spCancelar').addEventListener('click', cerrar);
+
+  btn.addEventListener('click', async () => {
+    modal.classList.add('open');
+    estado.textContent = 'Cotizando en Modaverse…';
+    tabla.innerHTML = '';
+    msg.style.display = 'none';
+    btnAplicar.disabled = true;
+    let d;
+    try {
+      const res = await fetch(btn.dataset.url, { headers: { 'Accept': 'application/json' } });
+      d = await res.json();
+    } catch (e) { d = { ok: false, error: 'No se pudo contactar al servidor.' }; }
+    if (!d.ok) { estado.textContent = ''; error(d.error || 'No se pudo cotizar.'); return; }
+    const filas = d.renglones.map(r => `
+      <tr>
+        <td>${esc(r.descripcion)}${ETIQUETA[r.estado] ? `<br><span style="font-size:11px;color:#888;">${ETIQUETA[r.estado]}</span>` : ''}</td>
+        <td style="text-align:center;">${r.cantidad}</td>
+        <td style="text-align:right;">${flecha(r.costo_antes, r.costo_despues)}</td>
+        <td style="text-align:right;">${flecha(r.precio_antes, r.precio_despues)}</td>
+      </tr>`).join('');
+    tabla.innerHTML = `
+      <table class="p-table">
+        <thead><tr><th>Producto</th><th style="text-align:center;">Qty</th>
+          <th style="text-align:right;">Costo</th><th style="text-align:right;">Precio</th></tr></thead>
+        <tbody>${filas}</tbody>
+        <tfoot><tr><td colspan="3" style="text-align:right;font-weight:600;">Total productos</td>
+          <td style="text-align:right;">${flecha(d.total_antes, d.total_despues)}</td></tr></tfoot>
+      </table>`;
+    const hayCambios = d.renglones.some(r => r.estado === 'cambia');
+    estado.textContent = hayCambios ? 'Revisa los cambios antes de aplicar.' : 'Los precios ya están al día.';
+    btnAplicar.disabled = !hayCambios;
+  });
+
+  btnAplicar.addEventListener('click', async () => {
+    btnAplicar.disabled = true;
+    msg.style.display = 'none';
+    estado.textContent = 'Aplicando…';
+    let d;
+    try {
+      const res = await fetch(btn.dataset.apply, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
+      d = await res.json();
+    } catch (e) { d = { ok: false, error: 'No se pudo contactar al servidor.' }; }
+    if (d.ok) { location.reload(); return; }
+    estado.textContent = '';
+    error(d.error || 'No se pudo aplicar.');
+  });
+})();
 {% endif %}
 </script>
 {% endblock %}

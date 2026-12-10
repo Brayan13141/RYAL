@@ -1229,3 +1229,98 @@ class CategoryDeleteConPendientesTest(TestCase):
         res = self.client.post(f'/panel/categorias/{self.sub.pk}/eliminar/')
         self.assertEqual(res.json(), {'ok': True})
         self.assertFalse(Category.objects.filter(pk=self.sub.pk).exists())
+
+
+class SincronizarPreciosVistaTests(TestCase):
+    """Botón "Sincronizar precios": vista previa (GET) y aplicar (POST)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from catalog.models import Category, Product
+        cat = Category.objects.create(name='Bolsos', slug='bolsos-sp', profit_margin=100)
+        cls.bolso = Product.objects.create(sku='LV1', name='M24861', category=cat, base_price=1060)
+        cls.staff = User.objects.create_user('staff_sp', password='x', is_staff=True)
+        User.objects.create_user('cliente_sp', password='x')
+
+    def setUp(self):
+        from orders.models import Order
+        self.client.login(username='staff_sp', password='x')
+        self.order = Order.objects.create(
+            order_code='SP-1', customer_name='Ana', customer_phone='5512345678')
+        self.item = self.order.items.create(
+            product=self.bolso, quantity=2, price_snapshot=Decimal('1160'),
+            cost_snapshot=Decimal('1060'), sku_snapshot='LV1', name_snapshot='M24861')
+
+    def _url(self, name):
+        return reverse(f'panel:{name}', args=[self.order.pk])
+
+    def _propuesta(self):
+        from orders.sincronizar_precios import Propuesta, Renglon
+        r = Renglon(item=self.item, estado='cambia', costo_antes=Decimal('1060'),
+                    costo_despues=Decimal('1084'), precio_antes=Decimal('1160'),
+                    precio_despues=Decimal('1184'), cotizado=Decimal('1084'))
+        return Propuesta(renglones=[r], total_antes=Decimal('2320'), total_despues=Decimal('2368'))
+
+    def test_preview_devuelve_renglones(self):
+        with patch('panel.order_edit_views.proponer', return_value=self._propuesta()):
+            resp = self.client.get(self._url('order_prices_preview'))
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['total_antes'], '2320.00')
+        self.assertEqual(data['total_despues'], '2368.00')
+        self.assertEqual(data['renglones'], [{
+            'descripcion': 'M24861', 'estado': 'cambia', 'cantidad': 2,
+            'costo_antes': '1060.00', 'costo_despues': '1084.00',
+            'precio_antes': '1160.00', 'precio_despues': '1184.00',
+        }])
+
+    def test_preview_rechazado(self):
+        from orders.sincronizar_precios import SincronizacionRechazada
+        with patch('panel.order_edit_views.proponer', side_effect=SincronizacionRechazada('x')):
+            resp = self.client.get(self._url('order_prices_preview'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json(), {'ok': False, 'error': 'x'})
+
+    def test_aplicar_solo_post(self):
+        resp = self.client.get(self._url('order_prices_apply'))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_aplicar_ok(self):
+        with patch('panel.order_edit_views.aplicar', return_value=self._propuesta()) as ap:
+            resp = self.client.post(self._url('order_prices_apply'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['ok'])
+        self.assertEqual(ap.call_args.args[1], self.staff)
+
+    def test_aplicar_rechazado(self):
+        from orders.sincronizar_precios import SincronizacionRechazada
+        with patch('panel.order_edit_views.aplicar', side_effect=SincronizacionRechazada('cambió')):
+            resp = self.client.post(self._url('order_prices_apply'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()['error'], 'cambió')
+
+    def test_no_staff(self):
+        self.client.logout()
+        self.client.login(username='cliente_sp', password='x')
+        with patch('panel.order_edit_views.proponer') as pr, \
+                patch('panel.order_edit_views.aplicar') as ap:
+            self.assertEqual(self.client.get(self._url('order_prices_preview')).status_code, 302)
+            self.assertEqual(self.client.post(self._url('order_prices_apply')).status_code, 302)
+        pr.assert_not_called()
+        ap.assert_not_called()
+
+    def test_boton_visible_en_pending_aunque_carrito_lanzado(self):
+        from orders.models import SupplierOrder, SupplierOrderItem
+        so = SupplierOrder.objects.create(order=self.order, status='done')
+        SupplierOrderItem.objects.create(supplier_order=so, order_item=self.item, status='added')
+        resp = self.client.get(reverse('panel:order_detail', args=[self.order.pk]))
+        self.assertFalse(resp.context['editable'])
+        self.assertContains(resp, f'data-url="{self._url("order_prices_preview")}"')
+
+    def test_boton_oculto_en_delivered(self):
+        from orders.models import Order
+        Order.objects.filter(pk=self.order.pk).update(status='delivered')
+        resp = self.client.get(reverse('panel:order_detail', args=[self.order.pk]))
+        self.assertNotContains(resp, 'order_prices_preview')
+        self.assertNotContains(resp, '/precios/')

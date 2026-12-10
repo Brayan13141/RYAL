@@ -611,6 +611,7 @@ def order_detail(request, pk):
         'today_iso':       timezone.localdate().isoformat(),
         'editable':        motivo is None,
         'motivo_no_editable': motivo,
+        'sincronizable':   order.status in edicion.ESTADOS_EDITABLES,
         'balance_abs':     abs(saldo),
         'item_changes':    list(order.item_changes.select_related('usuario')[:50]),
     })
