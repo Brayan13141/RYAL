@@ -1212,7 +1212,10 @@ async function main() {
     useMultiFileAuthState = baileys.useMultiFileAuthState
     DisconnectReason      = baileys.DisconnectReason
     downloadMediaMessage  = baileys.downloadMediaMessage
-    versionWA = crearVersionWA({ fetchLatest: baileys.fetchLatestBaileysVersion, logger })
+    versionWA = crearVersionWA({
+        fuentes: [baileys.fetchLatestBaileysVersion, baileys.fetchLatestWaWebVersion],
+        logger,
+    })
     await versionWA.refrescar()
     await connect()
 }

@@ -6,21 +6,43 @@
 //
 // Regla: ante un 405, volver a pedir la versión antes de reconectar (como
 // mucho una vez por minuto, para no golpear GitHub en cada vuelta del bucle).
+//
+// Segundo caso real (2026-12-06, 08:50 → 18:48 UTC, ~10 h sin ventas): las
+// funciones de Baileys NO lanzan cuando fallan. Devuelven la versión con la
+// que se compiló el paquete (`2.3000.1043857760` en 7.0.0-rc14) con
+// `isLatest: false` y el error dentro. Se aceptaba como buena: el bot
+// arrancó con una versión que WhatsApp ya rechazaba, y cada refresco por 405
+// volvía a "conseguir" la misma. Regla: solo cuenta una respuesta con
+// `isLatest: true`; si una fuente falla se prueba la siguiente.
 
 const { crearVersionWA, CODIGO_VERSION_RECHAZADA } = require('./waVersion')
 
 const logger = { info: jest.fn(), warn: jest.fn() }
 const vieja = [2, 3000, 1043857760]
 const nueva = [2, 3000, 1056491763]
+const deFabrica = [2, 3000, 1043857760]
+
+const ok = (version) => ({ version, isLatest: true })
+// Lo que devuelve Baileys cuando la consulta falla: no lanza.
+const respaldoDeBaileys = (mensaje = 'Failed to fetch') => ({
+    version: deFabrica, isLatest: false, error: new Error(mensaje),
+})
+
+function fuenteCon(respuestas) {
+    const fuente = jest.fn()
+    for (const r of respuestas) {
+        if (r instanceof Error) fuente.mockRejectedValueOnce(r)
+        else fuente.mockResolvedValueOnce(Array.isArray(r) ? ok(r) : r)
+    }
+    return fuente
+}
 
 function armar({ respuestas, ahora = () => 0 }) {
-    const fetchLatest = jest.fn()
-    for (const r of respuestas) {
-        if (r instanceof Error) fetchLatest.mockRejectedValueOnce(r)
-        else fetchLatest.mockResolvedValueOnce({ version: r })
-    }
-    return { fetchLatest, wa: crearVersionWA({ fetchLatest, logger, ahora }) }
+    const fetchLatest = fuenteCon(respuestas)
+    return { fetchLatest, wa: crearVersionWA({ fuentes: [fetchLatest], logger, ahora }) }
 }
+
+beforeEach(() => jest.clearAllMocks())
 
 test('el código que dispara el refresco es 405', () => {
     expect(CODIGO_VERSION_RECHAZADA).toBe(405)
@@ -70,7 +92,7 @@ test('en un bucle de 405 pide la versión como mucho una vez por minuto', async 
     expect(wa.actual()).toEqual(nueva)
 })
 
-test('si falla la consulta conserva la versión que tenía', async () => {
+test('si la consulta lanza conserva la versión que tenía', async () => {
     let t = 0
     const { wa } = armar({ respuestas: [vieja, new Error('sin red')], ahora: () => t })
     await wa.refrescar()
@@ -78,4 +100,58 @@ test('si falla la consulta conserva la versión que tenía', async () => {
     await wa.alCerrar(405)
     expect(wa.actual()).toEqual(vieja)
     expect(logger.warn).toHaveBeenCalled()
+})
+
+// --- 2026-12-06: el respaldo de Baileys no es una versión ---------------------
+
+test('el respaldo de Baileys (isLatest: false) no pisa la versión buena', async () => {
+    let t = 0
+    const { wa } = armar({ respuestas: [nueva, respaldoDeBaileys()], ahora: () => t })
+    await wa.refrescar()
+    t = 10 * 60 * 1000
+    await wa.alCerrar(405)
+    expect(wa.actual()).toEqual(nueva)
+})
+
+test('si la primera fuente devuelve el respaldo, usa la segunda', async () => {
+    const github = fuenteCon([respaldoDeBaileys()])
+    const whatsapp = fuenteCon([nueva])
+    const wa = crearVersionWA({ fuentes: [github, whatsapp], logger })
+    await wa.refrescar()
+    expect(whatsapp).toHaveBeenCalledTimes(1)
+    expect(wa.actual()).toEqual(nueva)
+})
+
+test('si la primera fuente lanza, usa la segunda', async () => {
+    const github = fuenteCon([new Error('ECONNRESET')])
+    const whatsapp = fuenteCon([nueva])
+    const wa = crearVersionWA({ fuentes: [github, whatsapp], logger })
+    await wa.refrescar()
+    expect(wa.actual()).toEqual(nueva)
+})
+
+test('si la primera fuente responde, no consulta la segunda', async () => {
+    const github = fuenteCon([nueva])
+    const whatsapp = fuenteCon([vieja])
+    const wa = crearVersionWA({ fuentes: [github, whatsapp], logger })
+    await wa.refrescar()
+    expect(whatsapp).not.toHaveBeenCalled()
+    expect(wa.actual()).toEqual(nueva)
+})
+
+test('al arrancar sin ninguna fuente buena no inventa versión (Baileys usa la suya)', async () => {
+    const wa = crearVersionWA({
+        fuentes: [fuenteCon([respaldoDeBaileys()]), fuenteCon([respaldoDeBaileys()])], logger,
+    })
+    await wa.refrescar()
+    expect(wa.actual()).toBeUndefined()
+})
+
+test('el motivo del fallo queda en el log', async () => {
+    const wa = crearVersionWA({
+        fuentes: [fuenteCon([respaldoDeBaileys('Too Many Requests')])], logger,
+    })
+    await wa.refrescar()
+    const textos = JSON.stringify(logger.warn.mock.calls)
+    expect(textos).toContain('Too Many Requests')
 })
