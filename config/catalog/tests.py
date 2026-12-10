@@ -3118,6 +3118,8 @@ class CotizarTests(TestCase):
     """cotizar(): precio de hoy de cada renglón vía /pricing/quotes (exige sesión)."""
 
     class _Resp:
+        status_code = 200
+
         def __init__(self, data):
             self._data = data
 
@@ -3183,6 +3185,17 @@ class CotizarTests(TestCase):
         c = self._Client([{'success': False, 'message': 'UserErrorEnum.USER_NOT_Token'}])
         with self.assertRaises(ModaverseUnavailable):
             cotizar([('PA', [])], c)
+
+    def test_timeout_de_red(self):
+        import httpx
+        from catalog.modaverse_api import cotizar, ModaverseUnavailable
+
+        class _Caido:
+            def post(self, url, json=None, **kw):
+                raise httpx.ReadTimeout('timed out')
+
+        with self.assertRaises(ModaverseUnavailable):
+            cotizar([('PA', [])], _Caido())
 
     def test_sesion_sin_credenciales(self):
         from catalog.modaverse_api import new_session_client, ModaverseUnavailable

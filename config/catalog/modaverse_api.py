@@ -139,7 +139,7 @@ def cotizar(renglones: list, client) -> list:
     precios = []
     for inicio in range(0, len(renglones), _LOTE_COTIZACION):
         lote = renglones[inicio:inicio + _LOTE_COTIZACION]
-        resp = client.post(API_BASE + '/pricing/quotes', json={
+        resp = _post_with_retry(client, '/pricing/quotes', {
             'currency': 'MXN',
             'items': [{'productId': pid, 'specificationIds': list(specs)} for pid, specs in lote],
         })
