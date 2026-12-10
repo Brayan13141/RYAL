@@ -211,3 +211,77 @@ def registro_sano(p):
     except (InvalidOperation, TypeError, ValueError):
         return False
     return bool(p.get('sku') and p.get('category_id') and precio > 0)
+
+
+# ── Nombres de subcategoría sin traducción ───────────────────────────────────
+# Desde 2026-12-01 el proveedor manda subcategorías con `foreignLanguageName`
+# nulo: el scraper cae a `categoryName` (chino) y ese nombre llegaba a la tienda.
+# Las marcas de reloj recuperan el nombre que ya tenían, para que el slug caiga
+# en la categoría existente y los relojes no se muden a una copia en chino.
+_CJK_RE = re.compile(r'[　-〿㐀-䶿一-鿿＀-￯]')
+
+_TRADUCCION_EXACTA = {
+    '儿童尺码帽': 'Gorra infantil con talla',
+    '百年灵': 'Breitling',
+    '宝玑': 'Breguet',
+    '宝珀': 'Blancpain',
+    '伯爵': 'Piaget',
+    '帝舵': 'TUDOR',
+    '法兰克穆勒': 'Franck Muller',
+    '沛纳海': 'Panerai',
+    '潘多拉戒指': 'Anillos Pandora',
+    '大牌牛仔裤': 'Jeans de marca',
+}
+
+_TRADUCCION_PATRON = [
+    (re.compile(r'^AA\s*尺码帽\s*(\d+)$'), 'Gorra con talla AA{}'),
+    (re.compile(r'^AA\s*可调节帽子\s*(\d+)$'), 'Gorra ajustable AA{}'),
+    (re.compile(r'^阿迪达斯\s*(\d+)$'), 'Adidas{}'),
+]
+
+
+def tiene_cjk(nombre) -> bool:
+    return bool(_CJK_RE.search(nombre or ''))
+
+
+def nombre_categoria(name_es, name_zh) -> str:
+    """Nombre en español de una categoría del proveedor.
+
+    `name_es` manda si ya está en español. Si viene vacío o en chino, se traduce
+    desde `name_zh` con lo conocido; si no hay traducción, se devuelve el
+    original (quien crea la categoría decide ocultarla, ver `tiene_cjk`).
+    """
+    es = (name_es or '').strip()
+    if es and not tiene_cjk(es):
+        return es
+    zh = (name_zh or '').strip() or es
+    if zh in _TRADUCCION_EXACTA:
+        return _TRADUCCION_EXACTA[zh]
+    for patron, plantilla in _TRADUCCION_PATRON:
+        m = patron.match(zh)
+        if m:
+            return plantilla.format(m.group(1))
+    return zh
+
+
+def fusionar_arbol(vivo, previo):
+    """Árbol de categorías vivo + las subcategorías que salieron del menú.
+
+    El proveedor quita subcategorías de su menú pero su API las sigue sirviendo.
+    Si el scraper solo recorre el árbol vivo, esos productos quedan fuera del
+    sync de stock y de reconcile. Las que faltan en el vivo se conservan con
+    `oculta: True` bajo el mismo padre; si vuelven al menú, manda la versión viva.
+    Los padres que desaparecieron no se arrastran.
+    """
+    if not previo:
+        return vivo
+    previas = {c.get('id'): c.get('subcategories') or [] for c in previo}
+    fusion = []
+    for cat in vivo:
+        subs = list(cat.get('subcategories') or [])
+        vivas = {s.get('id') for s in subs}
+        for s in previas.get(cat.get('id'), []):
+            if s.get('id') not in vivas:
+                subs.append({**s, 'oculta': True})
+        fusion.append({**cat, 'subcategories': subs})
+    return fusion

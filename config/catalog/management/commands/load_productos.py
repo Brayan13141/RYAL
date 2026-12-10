@@ -21,7 +21,7 @@ from catalog.models import (
 )
 from catalog.modaverse import (
     pid_from_url, category_filter_ids, read_modaverse_json,
-    precio_proveedor, sincronizar_precio,
+    precio_proveedor, sincronizar_precio, nombre_categoria, tiene_cjk,
 )
 
 
@@ -310,7 +310,11 @@ class Command(BaseCommand):
                 self.stdout.write(f'    [PADRE] {parent_name} — {action}')
 
                 for sub_data in cat_data.get('subcategories', []):
-                    sub_name = sub_data.get('name_es') or sub_data.get('name_zh') or 'Sub'
+                    traducido = nombre_categoria(sub_data.get('name_es'), sub_data.get('name_zh'))
+                    sub_name = traducido or 'Sub'
+                    # Sin traducción conocida (o sin nombre) se crea oculta: no
+                    # sale en la tienda hasta que alguien la nombre en el panel.
+                    visible = bool(traducido) and not tiene_cjk(traducido)
                     # Asegurar slug único combinando padre + sub si hace falta
                     sub_slug_base = _slug_categoria(
                         sub_name, sub_data.get('id'), parent_slug, largo=45)
@@ -328,7 +332,7 @@ class Command(BaseCommand):
                             'shipping_cost': pricing['shipping'],
                             'profit_margin': pricing['margin'],
                             'display_order': 0,
-                            'is_active':     True,
+                            'is_active':     visible,
                         }
                     )
                     # Si ya existe pero no tiene parent, asignarlo

@@ -2824,15 +2824,17 @@ class CategoriaConNombreSinSlugTests(TestCase):
             call_command('load_productos', '--category', 'reloj', '--no-images',
                          stdout=StringIO())
 
+    # Nombres sin traducción conocida (los de diciembre ya se traducen, ver
+    # CategoriaSinTraduccionTests): siguen necesitando slug propio cada una.
     SUBS = [
-        {'id': 'CA20261201094350000003', 'name_es': '百年灵', 'name_zh': '百年灵'},
-        {'id': 'CA20261201094350000004', 'name_es': '宝玑', 'name_zh': '宝玑'},
+        {'id': 'CA20261201094350000003', 'name_es': '神秘表一', 'name_zh': '神秘表一'},
+        {'id': 'CA20261201094350000004', 'name_es': '神秘表二', 'name_zh': '神秘表二'},
     ]
 
     def test_cada_subcategoria_en_chino_queda_separada_y_con_slug(self):
         self._cargar(self.SUBS)
         subs = Category.objects.filter(parent__slug='reloj').order_by('name')
-        self.assertEqual(sorted(s.name for s in subs), ['宝玑', '百年灵'])
+        self.assertEqual(sorted(s.name for s in subs), ['神秘表一', '神秘表二'])
         self.assertTrue(all(s.slug for s in subs))
         self.assertEqual(len({s.slug for s in subs}), 2)
 
@@ -2856,3 +2858,153 @@ class CategoriaConNombreSinSlugTests(TestCase):
         html = res.content.decode()
         self.assertIn('/catalogo/chamarras/bomber/', html)
         self.assertIn(reverse('catalog:category', args=['chamarras']), html)  # la raíz sigue
+
+
+from catalog.modaverse import fusionar_arbol, nombre_categoria
+
+
+class TraduccionDeCategoriaTests(TestCase):
+    """Desde 2026-12-01 Modaverse manda subcategorías con `foreignLanguageName`
+    nulo y el nombre chino quedaba en la tienda («AA 尺码帽 01»). Peor: las
+    marcas de reloj que el proveedor volvió a crear en chino tienen otro slug y
+    se llevaban los relojes de «Breitling» a «百年灵»."""
+
+    def test_gorra_con_talla(self):
+        self.assertEqual(nombre_categoria(None, 'AA 尺码帽 01'), 'Gorra con talla AA01')
+
+    def test_gorra_ajustable_no_choca_con_la_de_talla(self):
+        self.assertEqual(nombre_categoria(None, 'AA 可调节帽子 03'), 'Gorra ajustable AA03')
+
+    def test_gorra_infantil(self):
+        self.assertEqual(nombre_categoria(None, '儿童尺码帽'), 'Gorra infantil con talla')
+
+    def test_adidas_numerada_sigue_el_estilo_de_las_existentes(self):
+        self.assertEqual(nombre_categoria(None, '阿迪达斯50'), 'Adidas50')
+
+    def test_marca_de_reloj_recupera_el_nombre_de_siempre(self):
+        esperado = {
+            '百年灵': 'Breitling', '宝玑': 'Breguet', '宝珀': 'Blancpain', '伯爵': 'Piaget',
+            '帝舵': 'TUDOR', '法兰克穆勒': 'Franck Muller', '沛纳海': 'Panerai',
+        }
+        for zh, es in esperado.items():
+            with self.subTest(zh=zh):
+                self.assertEqual(nombre_categoria(None, zh), es)
+
+    def test_el_scraper_ya_puso_el_chino_en_name_es(self):
+        """El scraper cae a `categoryName` cuando no hay traducción: name_es llega en chino."""
+        self.assertEqual(nombre_categoria('百年灵', '百年灵'), 'Breitling')
+
+    def test_tolera_espacios_alrededor(self):
+        self.assertEqual(nombre_categoria(None, ' 沛纳海 '), 'Panerai')
+
+    def test_control_un_nombre_en_espanol_no_se_toca(self):
+        self.assertEqual(nombre_categoria('Rolex', '劳力士'), 'Rolex')
+
+    def test_sin_traduccion_conocida_devuelve_el_original(self):
+        self.assertEqual(nombre_categoria(None, '神秘'), '神秘')
+
+
+class CategoriaSinTraduccionTests(TestCase):
+    """La carga traduce lo que conoce y oculta lo que no."""
+
+    def _cargar(self, padre, subs, productos=()):
+        # load_productos no arma el árbol si el JSON viene sin productos.
+        productos = list(productos) or [('PRRELLENO', subs[0]['id'])]
+        fake_data = {
+            'products': [
+                {'sku': sku, 'name': sku, 'category_id': cid, 'category': '',
+                 'images': [], 'sizes': [], 'colors': [],
+                 'url': f'https://www.modaverse.vip/#/product/{cid}?pid={sku}'}
+                for sku, cid in productos
+            ],
+            'categories': [{'id': 'CAPADRE', 'name_es': padre, 'subcategories': subs}],
+        }
+        with mock.patch.object(LoadCommand, '_read_modaverse_json', return_value=fake_data):
+            call_command('load_productos', '--category', padre, '--no-images', stdout=StringIO())
+
+    def test_marca_de_reloj_en_chino_cae_en_la_categoria_existente(self):
+        reloj = Category.objects.create(name='reloj', slug='reloj', is_active=True)
+        breitling = Category.objects.create(name='Breitling', slug='breitling', parent=reloj, is_active=True)
+        self._cargar('reloj', [{'id': 'CANUEVO', 'name_es': '百年灵', 'name_zh': '百年灵'}])
+        self.assertEqual(list(Category.objects.filter(parent=reloj)), [breitling])
+
+    def test_el_reloj_ya_cargado_no_se_muda_a_una_categoria_china(self):
+        reloj = Category.objects.create(name='reloj', slug='reloj', is_active=True)
+        breitling = Category.objects.create(name='Breitling', slug='breitling', parent=reloj, is_active=True)
+        prod = Product.objects.create(
+            sku='RYL-REL-1', name='M173', category=breitling, base_price=Decimal('100'),
+            supplier_url='https://www.modaverse.vip/#/proinfo/PR20260517222823007790')
+        self._cargar('reloj', [{'id': 'CANUEVO', 'name_es': '百年灵', 'name_zh': '百年灵'}],
+                     productos=[('PR20260517222823007790', 'CANUEVO')])
+        prod.refresh_from_db()
+        self.assertEqual(prod.category, breitling)
+
+    def test_gorra_con_talla_y_ajustable_quedan_separadas(self):
+        self._cargar('Gorra', [
+            {'id': 'CAT1', 'name_es': 'AA 尺码帽 01', 'name_zh': 'AA 尺码帽 01'},
+            {'id': 'CAA1', 'name_es': 'AA 可调节帽子 01', 'name_zh': 'AA 可调节帽子 01'},
+        ])
+        nombres = sorted(Category.objects.filter(parent__name='Gorra').values_list('name', flat=True))
+        self.assertEqual(nombres, ['Gorra ajustable AA01', 'Gorra con talla AA01'])
+
+    def test_subcategoria_sin_traduccion_se_crea_oculta(self):
+        self._cargar('Gorra', [{'id': 'CAX', 'name_es': '神秘帽', 'name_zh': '神秘帽'}])
+        self.assertFalse(Category.objects.get(parent__name='Gorra').is_active)
+
+    def test_subcategoria_sin_nombre_se_crea_oculta(self):
+        self._cargar('Gorra', [{'id': 'CAX', 'name_es': '', 'name_zh': ''}])
+        self.assertFalse(Category.objects.get(parent__name='Gorra').is_active)
+
+    def test_control_subcategoria_en_espanol_se_crea_visible(self):
+        self._cargar('Gorra', [{'id': 'CAX', 'name_es': 'Gorras Virales', 'name_zh': '病毒'}])
+        self.assertTrue(Category.objects.get(parent__name='Gorra').is_active)
+
+    def test_una_existente_que_el_admin_activo_no_se_vuelve_a_ocultar(self):
+        gorra = Category.objects.create(name='Gorra', slug='gorra', is_active=True)
+        Category.objects.create(name='神秘帽', slug='gorra-cax', parent=gorra, is_active=True)
+        self._cargar('Gorra', [{'id': 'CAX', 'name_es': '神秘帽', 'name_zh': '神秘帽'}])
+        self.assertTrue(Category.objects.get(slug='gorra-cax').is_active)
+
+
+class FusionarArbolTests(TestCase):
+    """El proveedor saca subcategorías de su menú pero su API las sigue sirviendo
+    (2026-12: «Sombrero de ala plana AA01» devolvía 486 gorras). El scraper solo
+    recorría el árbol vivo, así que esas gorras quedaban fuera del sync de stock."""
+
+    VIVO = [{'id': 'P1', 'name_es': 'Gorra', 'subcategories': [
+        {'id': 'S_NUEVA', 'name_es': 'Gorra con talla AA01', 'name_zh': 'AA 尺码帽 01'},
+    ]}]
+    PREVIO = [{'id': 'P1', 'name_es': 'Gorra', 'subcategories': [
+        {'id': 'S_VIEJA', 'name_es': 'Sombrero de ala plana AA01', 'name_zh': '平沿'},
+    ]}]
+
+    def _subs(self, arbol, padre='P1'):
+        return {s['id']: s for c in arbol if c['id'] == padre for s in c['subcategories']}
+
+    def test_la_subcategoria_que_salio_del_menu_se_conserva_oculta(self):
+        subs = self._subs(fusionar_arbol(self.VIVO, self.PREVIO))
+        self.assertEqual(subs['S_VIEJA']['name_es'], 'Sombrero de ala plana AA01')
+        self.assertTrue(subs['S_VIEJA']['oculta'])
+
+    def test_control_la_del_arbol_vivo_no_queda_oculta(self):
+        subs = self._subs(fusionar_arbol(self.VIVO, self.PREVIO))
+        self.assertFalse(subs['S_NUEVA'].get('oculta', False))
+
+    def test_si_vuelve_al_menu_deja_de_estar_oculta_y_manda_el_nombre_vivo(self):
+        previo = [{'id': 'P1', 'name_es': 'Gorra', 'subcategories': [
+            {'id': 'S_NUEVA', 'name_es': 'nombre viejo', 'oculta': True}]}]
+        subs = self._subs(fusionar_arbol(self.VIVO, previo))
+        self.assertEqual(subs['S_NUEVA']['name_es'], 'Gorra con talla AA01')
+        self.assertFalse(subs['S_NUEVA'].get('oculta', False))
+
+    def test_una_oculta_sigue_oculta_en_la_siguiente_corrida(self):
+        una = fusionar_arbol(self.VIVO, self.PREVIO)
+        dos = fusionar_arbol(self.VIVO, una)
+        self.assertTrue(self._subs(dos)['S_VIEJA']['oculta'])
+
+    def test_sin_arbol_previo_devuelve_el_vivo(self):
+        self.assertEqual(fusionar_arbol(self.VIVO, None), self.VIVO)
+
+    def test_no_muta_el_arbol_vivo(self):
+        fusionar_arbol(self.VIVO, self.PREVIO)
+        self.assertEqual(len(self.VIVO[0]['subcategories']), 1)

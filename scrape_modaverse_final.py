@@ -37,7 +37,9 @@ except ImportError:
     _HAS_SCRAPLING = False
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'config'))
-from catalog.modaverse import parse_specifications, merge_scraped_products, status_proveedor  # noqa: E402
+from catalog.modaverse import (  # noqa: E402
+    parse_specifications, merge_scraped_products, status_proveedor, nombre_categoria, fusionar_arbol,
+)
 
 # ─── Argumentos ───────────────────────────────────────────────────────────────
 _ap = argparse.ArgumentParser(description='Scraper modaverse.vip')
@@ -189,30 +191,47 @@ def _clean_category_name(name):
     return _PRICE_IN_NAME.sub('', name).strip()
 
 
-cat_id_to_name   = {}
-cat_id_to_parent = {}
+def _nombre_es(nodo):
+    # Desde 2026-12-01 algunas llegan con foreignLanguageName nulo: se traducen
+    # con lo conocido en vez de dejar el chino (ver catalog.modaverse).
+    return _clean_category_name(
+        nombre_categoria(nodo.get('foreignLanguageName'), nodo.get('categoryName')) or '')
 
+
+arbol_vivo = []
 for cat in categories_raw:
-    cid   = cat.get('categoryId', '')
-    name  = _clean_category_name(cat.get('foreignLanguageName') or cat.get('categoryName') or '')
-    cat_id_to_name[cid] = name
-
-    subcats = []
-    for sub in (cat.get('categoryList') or []):
-        sid   = sub.get('categoryId', '')
-        sname = _clean_category_name(sub.get('foreignLanguageName') or sub.get('categoryName') or '')
-        cat_id_to_name[sid]    = sname
-        cat_id_to_parent[sid]  = cid
-        subcats.append({'id': sid, 'name_zh': sub.get('categoryName', ''), 'name_es': sname})
-
-    results['categories'].append({
-        'id':            cid,
+    arbol_vivo.append({
+        'id':            cat.get('categoryId', ''),
         'name_zh':       cat.get('categoryName', ''),
-        'name_es':       name,
-        'subcategories': subcats,
+        'name_es':       _nombre_es(cat),
+        'subcategories': [
+            {'id': sub.get('categoryId', ''), 'name_zh': sub.get('categoryName', ''),
+             'name_es': _nombre_es(sub)}
+            for sub in (cat.get('categoryList') or [])
+        ],
     })
 
-log(f"Total categorías mapeadas: {len(cat_id_to_name)}")
+# Subcategorías que el proveedor sacó del menú pero su API sigue sirviendo: se
+# recuerdan desde el JSON anterior para que entren al filtro y a la Fase 2.
+_arbol_previo = None
+if Path(OUTPUT_PATH).exists():
+    try:
+        with open(OUTPUT_PATH, encoding='utf-8') as _f:
+            _arbol_previo = json.load(_f).get('categories')
+    except Exception as _e:
+        log(f"⚠ No se pudo leer el árbol previo: {_e}")
+results['categories'] = fusionar_arbol(arbol_vivo, _arbol_previo)
+
+cat_id_to_name   = {}
+cat_id_to_parent = {}
+for cat in results['categories']:
+    cat_id_to_name[cat['id']] = cat['name_es']
+    for sub in cat['subcategories']:
+        cat_id_to_name[sub['id']]   = sub['name_es']
+        cat_id_to_parent[sub['id']] = cat['id']
+
+_ocultas = sum(1 for c in results['categories'] for s in c['subcategories'] if s.get('oculta'))
+log(f"Total categorías mapeadas: {len(cat_id_to_name)} ({_ocultas} subcategorías ocultas recordadas)")
 
 # ─── --list: mostrar árbol y salir ────────────────────────────────────────────
 if _args.list:
@@ -221,7 +240,7 @@ if _args.list:
         nsubs = len(c['subcategories'])
         print(f"  {c['name_es']}  ({nsubs} subcategorías)")
         for sub in c['subcategories']:
-            print(f"      - {sub['name_es']}")
+            print(f"      - {sub['name_es']}" + ("  (oculta en el menú)" if sub.get('oculta') else ""))
     print(f"\nTotal: {len(results['categories'])} categorías padre, "
           f"{sum(len(c['subcategories']) for c in results['categories'])} subcategorías")
     print("\nEjemplo de uso:")
