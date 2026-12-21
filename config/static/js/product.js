@@ -27,6 +27,17 @@ function _colorRequiredAndMissing() {
           VARIANT_COLORS.length > 0 && !SELECTED_COLOR);
 }
 
+// Pinta el botón y la pista según lo que falte ('' = listo para agregar).
+// El botón no se deshabilita: un botón muerto no puede explicar qué falta.
+function _pintarFaltante(btn, falta) {
+  if (btn) btn.classList.toggle('btn-add-cart--falta', !!falta);
+  const hint = document.getElementById('addHint');
+  if (hint) {
+    hint.textContent = falta;
+    hint.classList.toggle('d-none', !falta);
+  }
+}
+
 function swapImage(url, btn) {
   const mainImg = document.getElementById('mainImg');
   if (mainImg && mainImg.tagName === 'IMG') {
@@ -182,8 +193,13 @@ if (typeof IMAGES_DATA !== 'undefined' && IMAGES_DATA && IMAGES_DATA.length > 0)
     const total = _colorTotal();
     const el = document.getElementById('colorTotalVal');
     if (el) el.textContent = total;
-    const btn = document.getElementById('addColorsBtn');
-    if (btn) btn.disabled = total === 0;
+    _pintarFaltante(document.getElementById('addColorsBtn'), _faltaEnColores());
+  }
+
+  function _faltaEnColores() {
+    if (_colorTotal() === 0) return 'Elige cuántas piezas quieres con el botón +';
+    if (_colorRequiredAndMissing()) return 'Elige un color';
+    return '';
   }
 
   function changeColorQty(imgPk, delta, colorNum) {
@@ -216,8 +232,9 @@ if (typeof IMAGES_DATA !== 'undefined' && IMAGES_DATA && IMAGES_DATA.length > 0)
     if (!btn) return;
 
     btn.addEventListener('click', async function () {
+      const falta = _faltaEnColores();
+      if (falta) { showToast(falta, 'error'); return; }
       const entries = Object.entries(_colorItems).filter(([, v]) => v.qty > 0);
-      if (!entries.length) return;
 
       const original = btn.innerHTML;
       btn.disabled = true;
@@ -238,8 +255,15 @@ if (typeof IMAGES_DATA !== 'undefined' && IMAGES_DATA && IMAGES_DATA.length > 0)
             color_num:  colorNum,
             qty,
           }),
-        });
-        const data = await res.json();
+        }).catch(() => null);
+        const data = res && await res.json().catch(() => null);
+        if (!data) {
+          // Sin red o respuesta que no es JSON: no dejar el botón en "Agregando..."
+          showToast('No se pudo agregar. Recarga la página e intenta de nuevo.', 'error');
+          btn.disabled = false;
+          btn.innerHTML = original;
+          return;
+        }
         if (data.ok) {
           updateBadge(data.cart_count);
         } else {
@@ -263,6 +287,7 @@ if (typeof IMAGES_DATA !== 'undefined' && IMAGES_DATA && IMAGES_DATA.length > 0)
       });
       _updateColorUI();
       btn.innerHTML = original;
+      btn.disabled = false;
     });
   });
 }
@@ -282,10 +307,22 @@ if (typeof SIZE_NAMES !== 'undefined' && SIZE_NAMES && SIZE_NAMES.length > 0) {
     const total = _sizeTotalQty();
     const totalEl = document.getElementById('sizeTotalVal');
     if (totalEl) totalEl.textContent = total;
-    const btn = document.getElementById('addSizesBtn');
-    if (!btn) return;
-    const minOk = SIZE_MIN_QTY <= 1 ? total > 0 : total >= SIZE_MIN_QTY;
-    btn.disabled = !minOk || _colorRequiredAndMissing();
+    _pintarFaltante(document.getElementById('addSizesBtn'), _faltaEnTallas());
+  }
+
+  function _faltaEnTallas() {
+    const total = _sizeTotalQty();
+    if (_colorRequiredAndMissing()) return total ? 'Elige un color' : 'Elige color y talla';
+    if (total === 0) {
+      return SIZE_MIN_QTY > 1
+        ? `Elige tus tallas con el botón + (mínimo ${SIZE_MIN_QTY} piezas, puedes combinar tallas)`
+        : 'Elige tu talla con el botón +';
+    }
+    const faltan = SIZE_MIN_QTY - total;
+    if (faltan > 0) {
+      return `${faltan === 1 ? 'Falta 1 pieza' : `Faltan ${faltan} piezas`} para el mínimo de ${SIZE_MIN_QTY} por modelo`;
+    }
+    return '';
   }
 
   function changeSizeQty(sizeName, sizeSlug, delta) {
@@ -304,14 +341,9 @@ if (typeof SIZE_NAMES !== 'undefined' && SIZE_NAMES && SIZE_NAMES.length > 0) {
     if (!btn) return;
 
     btn.addEventListener('click', async function () {
+      const falta = _faltaEnTallas();
+      if (falta) { showToast(falta, 'error'); return; }
       const entries = Object.entries(_sizeQtys).filter(([, q]) => q > 0);
-      if (!entries.length) return;
-
-      const minOk = SIZE_MIN_QTY <= 1 ? true : _sizeTotalQty() >= SIZE_MIN_QTY;
-      if (!minOk) {
-        showToast(`Mínimo ${SIZE_MIN_QTY} piezas en total por modelo`, 'error');
-        return;
-      }
 
       const original = btn.innerHTML;
       btn.disabled = true;
@@ -335,8 +367,15 @@ if (typeof SIZE_NAMES !== 'undefined' && SIZE_NAMES && SIZE_NAMES.length > 0) {
             'X-Requested-With': 'XMLHttpRequest',
           },
           body: JSON.stringify(payload),
-        });
-        const data = await res.json();
+        }).catch(() => null);
+        const data = res && await res.json().catch(() => null);
+        if (!data) {
+          // Sin red o respuesta que no es JSON: no dejar el botón en "Agregando..."
+          showToast('No se pudo agregar. Recarga la página e intenta de nuevo.', 'error');
+          btn.disabled = false;
+          btn.innerHTML = original;
+          return;
+        }
         if (data.ok) {
           updateBadge(data.cart_count);
         } else {
@@ -355,6 +394,7 @@ if (typeof SIZE_NAMES !== 'undefined' && SIZE_NAMES && SIZE_NAMES.length > 0) {
       document.querySelectorAll('.size-card').forEach(c => c.classList.remove('has-qty'));
       _updateSizeTotal();
       btn.innerHTML = original;
+      btn.disabled = false;
     });
   });
 }

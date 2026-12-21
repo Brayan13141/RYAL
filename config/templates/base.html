@@ -44,7 +44,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Outfit:wght@300;400;500;600&family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <!-- Estilos base del proyecto (si existen) -->
-  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=2">
 
   <!-- Estilos personalizados para la nueva identidad premium -->
   <style>
@@ -897,9 +897,8 @@
   <!-- ═══════════════════════════════════════════
        TOAST / NOTIFICACIONES (opcional)
   ═══════════════════════════════════════════ -->
-  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer">
-    <!-- Los toasts dinámicos se insertarán aquí con JS -->
-  </div>
+  <!-- showToast() (ui.js) escribe aquí; sin este elemento los avisos se pierden en silencio -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 
   <!-- ═══════════════════════════════════════════

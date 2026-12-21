@@ -2294,6 +2294,21 @@ video.hero-slide.active {
   transform: none;
 }
 
+/* Falta algo por elegir: se ve apagado pero responde al clic explicando qué falta */
+.btn-add-cart--falta,
+.btn-add-cart--falta:hover {
+  background: var(--bg-3);
+  border-color: var(--line);
+  color: var(--ink-3);
+  transform: none;
+}
+
+.add-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--gold);
+}
+
 /* volume tiers */
 .pd-tiers {
   margin: 12px 0 20px;
@@ -3049,6 +3064,13 @@ video.hero-slide.active {
 .toast {
   transform: translateX(calc(100% + 24px));
   transition: transform .4s var(--ease-out);
+  /* Por encima del carrito lateral (offcanvas de Bootstrap: 1045) */
+  z-index: 1100;
+  max-width: calc(100vw - 48px);
+}
+
+.toast--error {
+  border-color: #e05560;
 }
 
 /* ══════════════════════════════════════════════════

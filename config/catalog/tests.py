@@ -510,6 +510,24 @@ class ProductDetailColorContextTests(TestCase):
         self.assertContains(res, "Rojo burdeos")
         self.assertContains(res, "Negro")
 
+    def test_la_tienda_tiene_contenedor_de_avisos(self):
+        # showToast() (ui.js) no hace nada si falta #toast: los "Selecciona un
+        # color" / "Mínimo N piezas" se perdían y el cliente veía un botón muerto.
+        res = self.client.get(reverse("catalog:detail", args=[self.prod.pk]))
+        self.assertContains(res, 'id="toast"', count=1)
+
+    def test_boton_de_tallas_no_nace_deshabilitado_y_tiene_pista(self):
+        # Deshabilitado no recibe clics, así que no puede explicar qué falta.
+        res = self.client.get(reverse("catalog:detail", args=[self.prod.pk]))
+        self.assertNotContains(res, 'id="addSizesBtn" disabled')
+        self.assertContains(res, 'id="addHint"', count=1)
+
+    def test_color_unico_se_pinta_seleccionado(self):
+        self.prod.variant_colors = ["Negro"]
+        self.prod.save(update_fields=["variant_colors"])
+        res = self.client.get(reverse("catalog:detail", args=[self.prod.pk]))
+        self.assertContains(res, 'class="color-chip selected"', count=1)
+
 
 # ── reconcile_catalog ────────────────────────────────────────────────────────
 

@@ -121,7 +121,7 @@
         <div class="pd-qty-label">Color</div>
         <div class="color-chip-row">
           {% for color in product.variant_colors %}
-          <button type="button" class="color-chip" data-color="{{ color }}"
+          <button type="button" class="color-chip{% if product.variant_colors|length == 1 %} selected{% endif %}" data-color="{{ color }}"
                   onclick="selectColor('{{ color|escapejs }}', this)">{{ color }}</button>
           {% endfor %}
         </div>
@@ -195,7 +195,8 @@
         <div class="pd-size-total">
           Total: <strong id="sizeTotalVal">0</strong> piezas
         </div>
-        <button class="btn-add-cart" id="addSizesBtn" disabled
+        <p class="add-hint d-none" id="addHint" aria-live="polite"></p>
+        <button class="btn-add-cart" id="addSizesBtn"
                 data-product-id="{{ product.pk }}" data-product-name="{{ product.name }}">
           <i class="bi bi-cart3"></i>
           Agregar al carrito · $<span id="ctaPrice">{{ product.final_price|floatformat:0 }}</span> MXN
@@ -241,7 +242,8 @@
         <div class="pd-size-total">
           Total: <strong id="colorTotalVal">0</strong> piezas
         </div>
-        <button class="btn-add-cart" id="addColorsBtn" disabled
+        <p class="add-hint d-none" id="addHint" aria-live="polite"></p>
+        <button class="btn-add-cart" id="addColorsBtn"
                 data-product-id="{{ product.pk }}" data-product-name="{{ product.name }}">
           <i class="bi bi-cart3"></i>
           Agregar al carrito · $<span id="ctaPrice">{{ product.final_price|floatformat:0 }}</span> MXN
@@ -802,7 +804,7 @@
   });
 </script>
 {% endif %}
-<script src="{% static 'js/product.js' %}?v=6"></script>
+<script src="{% static 'js/product.js' %}?v=7"></script>
 <script>
   function toggleDesc(toggle) {
     toggle.classList.toggle('open');
