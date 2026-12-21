@@ -1,0 +1,7 @@
+# Herramienta local de limpieza de fotos del proveedor (clean_supplier_scene).
+# NO agregar a requirements.txt: ese lo instala el deploy, y esto no corre en el servidor.
+rapidocr_onnxruntime==1.4.4
+# v5: escudo del producto (u2net) al tapar el letrero grande con la pared.
+rembg[cpu]==2.0.85
+# v8: zona del neón completo y filtro del escudo (relleno.zona_neon/filtrar_escudo).
+scipy==1.18.1
