@@ -1,0 +1,101 @@
+{% extends "inventario/_base.html" %}
+{% load static inventario_tags %}
+{% block title %}Resurtido{% endblock %}
+
+{% block inv_content %}
+<div class="inv-head">
+  <div>
+    <h1 class="inv-title">Resurtido</h1>
+    <p class="inv-sub">Lo que conviene volver a pedir, por modelo, color y talla. Ajusta las cantidades y crea el lote; el PDF para el proveedor se descarga desde el lote.</p>
+  </div>
+</div>
+
+<details class="inv-ayuda">
+  <summary>¿Cómo se calcula?</summary>
+  <div class="inv-ayuda-body">
+    <ul class="mb-0">
+      <li><b>Vendidos:</b> pares vendidos desde el último lote que trajo esa talla y color (máximo las últimas 8 semanas).</li>
+      <li><b>Por ritmo:</b> lo que se vende por semana × (semanas de llegada + {{ colchon }} de colchón), menos lo que ya está en stock y en camino.</li>
+      <li><b>Pedir:</b> el mayor de los dos. Aéreo y marítimo se cuentan juntos: son el mismo producto.</li>
+    </ul>
+  </div>
+</details>
+
+<form method="get" class="inv-panel inv-panel-pad mb-3 d-flex flex-wrap gap-3 align-items-end">
+  <div>
+    <label class="form-label" for="f-via">Vía</label>
+    <select id="f-via" name="via" class="form-select" onchange="this.form.submit()">
+      {% for valor, nombre in vias.items %}<option value="{{ valor }}"{% if valor == via %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+    </select>
+  </div>
+  {% if semanas_llegada is not None %}
+  <p class="inv-muted small mb-1"><i class="bi {{ via|via_icono }}"></i> Llega en ~{{ semanas_llegada }} semana{{ semanas_llegada|pluralize }} + {{ colchon }} de colchón. Se cambia en Catálogos → Fletes.</p>
+  {% endif %}
+  <noscript><button class="btn-g" type="submit">Ver</button></noscript>
+</form>
+
+{% if error %}
+<div class="inv-alert inv-alert-bad">{{ error }}</div>
+{% elif not modelos %}
+<div class="inv-panel inv-panel-pad"><p class="inv-muted mb-0">No hay nada que resurtir por esta vía: no hay ventas en las últimas 8 semanas ni pares en stock o en camino.</p></div>
+{% else %}
+
+<div id="res-error" class="inv-alert inv-alert-bad d-none" role="alert"></div>
+
+{% for m in modelos %}
+<div class="inv-panel mb-3 res-modelo" data-base="{{ m.base.pk }}">
+  <div class="inv-panel-head d-flex flex-wrap gap-2 align-items-center justify-content-between">
+    <h2 class="inv-h3 m-0">{{ m.base.nombre }}</h2>
+    <div>
+      <div class="input-group input-group-sm">
+        <span class="input-group-text">Proveedor $</span>
+        <input class="form-control res-precio" inputmode="decimal" value="{{ m.precio|default_if_none:'' }}" aria-label="Precio del proveedor de {{ m.base.nombre }}" style="max-width:7rem">
+      </div>
+      {% if m.precio is None %}<div class="small inv-muted">Sin precio anterior: escríbelo.</div>
+      {% elif m.precio_via != via %}<div class="small inv-muted">último precio: {{ m.precio_via|via_nombre }}</div>{% endif %}
+      <div class="small text-danger d-none res-precio-error">Falta el precio del proveedor.</div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-dark align-middle mb-0">
+      <thead><tr>
+        <th>Color</th><th>Talla MX / EU</th><th class="text-end">Stock</th><th class="text-end">En camino</th>
+        <th class="text-end">Vendidos</th><th class="text-end">Por ritmo</th><th class="text-end">Pedir</th>
+      </tr></thead>
+      <tbody>
+        {% for f in m.filas %}
+        <tr class="res-fila{% if not f.sugerido %} opacity-50{% endif %}" data-color="{{ f.color.pk }}" data-talla="{{ f.talla.mx_cm|talla_num }}">
+          <td>{{ f.color.nombre }}</td>
+          <td>{{ f.talla.mx_cm|talla_num }} / {{ f.talla.eu|talla_num }}</td>
+          <td class="text-end">{{ f.en_stock }}</td>
+          <td class="text-end">{{ f.por_recibir }}</td>
+          <td class="text-end">{{ f.vendidos }}</td>
+          <td class="text-end">{{ f.por_ritmo }}</td>
+          <td class="text-end"><input type="number" min="0" max="999" step="1" class="form-control form-control-sm res-cant ms-auto" style="max-width:5rem" value="{{ f.sugerido }}" aria-label="Pedir {{ m.base.nombre }} {{ f.color.nombre }} talla {{ f.talla.mx_cm|talla_num }}"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+<div class="inv-panel inv-panel-pad mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-12 col-sm-6 col-lg-4">
+      <label class="form-label" for="f-ref">Referencia</label>
+      <input id="f-ref" class="form-control" maxlength="80" value="{{ referencia }}">
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+      <label class="form-label" for="f-flete">Flete por par</label>
+      <div class="input-group"><span class="input-group-text">$</span><input id="f-flete" class="form-control" inputmode="decimal" value="{{ flete }}"></div>
+    </div>
+    <div class="col-12 col-lg-5 d-flex flex-wrap gap-3 align-items-center justify-content-lg-end">
+      <span><b id="res-pares">0</b> pares · costo estimado <b>$<span id="res-costo">0</span></b></span>
+      <button id="res-crear" class="btn-g" type="button" data-via="{{ via }}" data-url="{% url 'inventario:alta_manual' %}" data-csrf="{{ csrf_token }}"><i class="bi bi-box-seam"></i> Crear lote con esto</button>
+    </div>
+  </div>
+</div>
+<script src="{% static 'js/inventario_resurtido.js' %}?v=20261221"></script>
+{% endif %}
+{% endblock %}

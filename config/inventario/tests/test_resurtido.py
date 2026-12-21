@@ -208,3 +208,99 @@ class UltimoPrecioTests(SugerenciasBase):
         self.vender(lote, 1, hace(1))
         [m] = sugerencias('aereo', ahora=AHORA)
         self.assertEqual((m.precio, m.precio_via), (Decimal('300.00'), 'maritimo'))
+
+
+# ── Pantalla ─────────────────────────────────────────────────────────────────
+import json  # noqa: E402
+
+from django.urls import reverse  # noqa: E402
+
+from inventario.tests.test_vistas_lotes import LotesVistaBase  # noqa: E402
+
+
+class ResurtidoVistaTests(LotesVistaBase):
+    def setUp(self):
+        super().setUp()
+        from inventario.models import TallaCalzado
+        self.t26 = TallaCalzado.objects.get(mx_cm=Decimal('26'))
+        self.url = reverse('inventario:resurtido')
+
+    def lote_vendido(self, via='aereo', precio='360', vendidos=1):
+        from inventario.services.lotes import crear_lote
+        tipo = self.base.variante(via) or crear_variante(self.base, via, costo=Decimal('540'))
+        lote = crear_lote(via=via, origen='manual', usuario=self.staff, referencia='L', lineas=[{
+            'tipo': tipo, 'color': self.color, 'talla': self.t26, 'cantidad': 2,
+            'precio_proveedor': Decimal(precio)}])
+        for p in list(lote.pares.all()[:vendidos]):
+            p.transicionar('en_stock', usuario=self.staff, origen='escaner')
+            p.transicionar('vendido', usuario=self.staff, origen='escaner')
+        return lote
+
+    def post_lote(self, **kw):
+        datos = {'via': 'maritimo', 'origen': 'manual', 'referencia': 'Resurtido',
+                 'client_token': 'tok-1',
+                 'lineas': [{'tipo_id': self.base.pk, 'color_id': self.color.pk,
+                             'cantidades': {'26': 2}, 'precio_proveedor': '300'}]}
+        datos.update(kw)
+        return self.client.post(reverse('inventario:alta_manual'), json.dumps(datos),
+                                content_type='application/json')
+
+    def test_requiere_staff(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_muestra_fila_con_mx_eu_y_sugerido(self):
+        self.lote_vendido()
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'Jordan 4')
+        eu = format(self.t26.eu.normalize(), 'f')
+        self.assertContains(r, f'26 / {eu}')
+        fila = r.context['modelos'][0].filas[0]
+        self.assertContains(r, f'value="{fila.sugerido}"')
+        self.assertContains(r, 'Resurtido aéreo')
+
+    def test_precio_de_otra_via_lleva_leyenda(self):
+        self.lote_vendido(via='maritimo', precio='300')
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertContains(r, 'último precio: marítimo')
+        self.assertContains(r, 'value="300.00"')
+
+    def test_sin_tarifa_muestra_mensaje_no_500(self):
+        from inventario.models import TarifaFlete
+        TarifaFlete.objects.filter(via='aereo').delete()
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'No hay tarifa de flete')
+
+    def test_sin_sugerencias_muestra_vacio(self):
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertContains(r, 'No hay nada que resurtir')
+
+    def test_via_invalida_cae_a_aereo(self):
+        r = self.client.get(self.url + '?via=xx')
+        self.assertEqual(r.context['via'], 'aereo')
+
+    def test_menu_tiene_resurtido(self):
+        r = self.client.get(self.url)
+        self.assertContains(r, f'href="{self.url}"')
+
+    def test_payload_de_la_pantalla_crea_el_lote(self):
+        r = self.post_lote()
+        self.assertEqual(r.status_code, 200, r.content)
+        lote = Lote.objects.get(pk=r.json()['lote_id'])
+        self.assertEqual(lote.pares.filter(estado='por_recibir').count(), 2)
+        self.assertEqual(lote.pares.first().tipo, self.base.variante('maritimo'))
+
+    def test_mismo_client_token_no_duplica(self):
+        self.post_lote()
+        r = self.post_lote()
+        self.assertTrue(r.json().get('duplicado'))
+        self.assertEqual(Lote.objects.count(), 1)
+
+    def test_sin_precio_no_crea_lote(self):
+        r = self.post_lote(lineas=[{'tipo_id': self.base.pk, 'color_id': self.color.pk,
+                                    'cantidades': {'26': 2}, 'precio_proveedor': None}])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('falta el precio', r.json()['error'])
+        self.assertEqual(Lote.objects.count(), 0)

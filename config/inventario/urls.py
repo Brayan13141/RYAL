@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import cantidad, catalogos, descargas, escaner, etiquetas, fotos, importar, lote_editar, lotes, stock, tipos
+from .views import cantidad, catalogos, descargas, escaner, etiquetas, fotos, importar, lote_editar, lotes, resurtido, stock, tipos
 
 app_name = 'inventario'
 
@@ -12,6 +12,7 @@ urlpatterns = [
     path('fotos/<int:pk>/subir/', fotos.foto_subir, name='foto_subir'),
     path('fotos/<int:pk>/quitar/', fotos.foto_quitar, name='foto_quitar'),
     path('alta/', lotes.alta_manual, name='alta_manual'),
+    path('resurtido/', resurtido.resurtido, name='resurtido'),
     path('tipos/<int:pk>/colores/', lotes.tipo_colores, name='tipo_colores'),
     path('lotes/', lotes.lotes, name='lotes'),
     path('lotes/<int:pk>/', lotes.lote_detalle, name='lote_detalle'),
