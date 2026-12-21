@@ -56,10 +56,17 @@ class TallaForm(EstiloInv, forms.ModelForm):
 
 class TarifaFleteForm(EstiloInv, forms.ModelForm):
     monto_por_par = forms.DecimalField(min_value=0, max_digits=8, decimal_places=2)
+    # Opcional: vacío conserva las semanas que ya tiene la tarifa.
+    semanas_llegada = forms.IntegerField(
+        min_value=0, max_value=52, required=False, label='Semanas de llegada')
 
     class Meta:
         model = TarifaFlete
-        fields = ['monto_por_par']
+        fields = ['monto_por_par', 'semanas_llegada']
+
+    def clean_semanas_llegada(self):
+        semanas = self.cleaned_data.get('semanas_llegada')
+        return self.instance.semanas_llegada if semanas is None else semanas
 
 
 class PrecioListaForm(EstiloInv, forms.ModelForm):
@@ -119,10 +126,12 @@ class TarifaNuevaForm(EstiloInv, forms.ModelForm):
     """Alta de la tarifa de una vía que se quedó sin ella."""
     monto_por_par = forms.DecimalField(min_value=0, max_digits=8, decimal_places=2,
                                        label='Monto por par')
+    semanas_llegada = forms.IntegerField(
+        min_value=0, max_value=52, initial=1, label='Semanas de llegada')
 
     class Meta:
         model = TarifaFlete
-        fields = ['via', 'monto_por_par']
+        fields = ['via', 'monto_por_par', 'semanas_llegada']
         labels = {'via': 'Vía'}
 
     def __init__(self, *args, **kwargs):

@@ -167,13 +167,14 @@
     <div class="inv-panel">
       <div class="inv-panel-head"><h2 class="inv-h3 m-0">Flete por par</h2></div>
       <div class="inv-panel-pad">
-        <p class="small inv-muted">Se suma al precio del proveedor para calcular el costo. Cambiar la tarifa no vuelve a costear los lotes ya creados.</p>
+        <p class="small inv-muted">Se suma al precio del proveedor para calcular el costo. Cambiar la tarifa no vuelve a costear los lotes ya creados. Las semanas de llegada las usa el resurtido para pedir lo suficiente hasta que llegue el pedido.</p>
         {% for t, f in tarifas %}
         <div class="inv-fila">
           <span class="inv-fila-nom"><span class="inv-via"><i class="bi {{ t.via|via_icono }}"></i>{{ t.get_via_display }}</span></span>
           <form method="post" action="?tab=fletes" class="d-flex gap-2 align-items-center">{% csrf_token %}
             <input type="hidden" name="accion" value="tarifa"><input type="hidden" name="tarifa_id" value="{{ t.pk }}">
             <div class="input-group"><span class="input-group-text">$</span>{{ f.monto_por_par }}</div>
+            <div class="input-group" title="Semanas que tarda en llegar un pedido por esta vía">{{ f.semanas_llegada }}<span class="input-group-text">sem</span></div>
             <button class="btn-g" type="submit">Guardar</button>
           </form>
           <form method="post" action="?tab=fletes" onsubmit="return confirm('¿Borrar la tarifa {{ t.get_via_display|escapejs }}? Sin tarifa ya no se pueden crear lotes de esa vía hasta darla de alta otra vez.')">{% csrf_token %}

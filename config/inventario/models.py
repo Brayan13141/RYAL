@@ -71,6 +71,8 @@ class TarifaFlete(models.Model):
     """Flete por par según la vía. El lote copia el monto al crearse."""
     via = models.CharField(max_length=10, choices=VIA_CHOICES, unique=True)
     monto_por_par = models.DecimalField(max_digits=8, decimal_places=2)
+    # Cuánto tarda en llegar un pedido por esta vía: el resurtido pide para cubrirlo.
+    semanas_llegada = models.PositiveSmallIntegerField('semanas de llegada', default=1)
 
     class Meta:
         verbose_name = 'tarifa de flete'
