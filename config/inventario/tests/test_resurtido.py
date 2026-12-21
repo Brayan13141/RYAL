@@ -34,3 +34,177 @@ class SemanasLlegadaTests(TestCase):
         self.client.force_login(staff)
         r = self.client.get('/panel/inventario/catalogos/?tab=fletes')
         self.assertContains(r, 'name="semanas_llegada"')
+
+
+# ── Sugerencias ──────────────────────────────────────────────────────────────
+from datetime import datetime, timedelta, timezone as dt_tz  # noqa: E402
+from decimal import Decimal  # noqa: E402
+
+from catalog.models import TipoArticulo  # noqa: E402
+from inventario.models import Lote, Par  # noqa: E402
+from inventario.services.lotes import cancelar_lote  # noqa: E402
+from inventario.services.resurtido import sugerencias, ultimo_precio  # noqa: E402
+from inventario.services.tipos import crear_variante  # noqa: E402
+from inventario.tests.test_lotes import LotesBase  # noqa: E402
+
+AHORA = datetime(2026, 12, 21, 18, 0, tzinfo=dt_tz.utc)
+
+
+def hace(semanas, dias=0):
+    return AHORA - timedelta(weeks=semanas, days=dias)
+
+
+class SugerenciasBase(LotesBase):
+    def lote(self, *, creado, via='aereo', tipo=None, talla=None, cantidad=2,
+             precio='360', origen='manual'):
+        tipo = tipo or (self.var_a if via == 'aereo' else self.var_m)
+        lote = self.crear(via=via, origen=origen, lineas=[
+            self.linea(tipo=tipo, talla=talla, cantidad=cantidad, precio=precio)])
+        Lote.objects.filter(pk=lote.pk).update(creado_at=creado)
+        lote.refresh_from_db()
+        return lote
+
+    def vender(self, lote, n, cuando):
+        """Recibe y vende `n` pares del lote, con `vendido_at` = cuando."""
+        pares = list(lote.pares.filter(estado='por_recibir')[:n])
+        for p in pares:
+            p.transicionar('en_stock', usuario=self.user, origen='escaner')
+            p.transicionar('vendido', usuario=self.user, origen='escaner')
+        Par.objects.filter(pk__in=[p.pk for p in pares]).update(vendido_at=cuando)
+
+    def recibir(self, lote, n):
+        for p in list(lote.pares.filter(estado='por_recibir')[:n]):
+            p.transicionar('en_stock', usuario=self.user, origen='escaner')
+
+    def fila(self, via, talla, color=None, base=None):
+        base = base or self.base
+        color = color or self.color
+        for m in sugerencias(via, ahora=AHORA):
+            if m.base.pk != base.pk:
+                continue
+            for f in m.filas:
+                if f.color.pk == color.pk and f.talla.pk == talla.pk:
+                    return f
+        return None
+
+
+class SugerenciasTests(SugerenciasBase):
+    def test_sugerido_es_el_mayor_de_vendidos_y_ritmo(self):
+        lote = self.lote(creado=hace(4), cantidad=3)
+        self.vender(lote, 3, hace(1))
+        f = self.fila('aereo', self.t26)
+        self.assertEqual(f.vendidos, 3)
+        # ritmo = 3 vendidos / 4 semanas de historia; cobertura aéreo 2 + 1 = 3 → ceil(2.25) = 3
+        self.assertEqual(f.por_ritmo, 3)
+        self.assertEqual(f.sugerido, 3)
+
+    def test_ritmo_gana_cuando_supera_a_vendidos(self):
+        # 8 vendidos repartidos en 8 semanas, pero el último lote (hace 1 semana) no trae ventas
+        viejo = self.lote(creado=hace(10), cantidad=8)
+        self.vender(viejo, 8, hace(3))
+        self.lote(creado=hace(1), cantidad=1)  # 1 por recibir, desde aquí cuentan los vendidos
+        f = self.fila('aereo', self.t26)
+        self.assertEqual(f.vendidos, 0)
+        # ritmo 1/sem × 3 sem = 3, menos 1 en camino = 2
+        self.assertEqual(f.por_ritmo, 2)
+        self.assertEqual(f.sugerido, 2)
+
+    def test_por_ritmo_resta_stock_y_en_camino(self):
+        lote = self.lote(creado=hace(10), cantidad=10)
+        self.vender(lote, 8, hace(2))
+        self.recibir(lote, 1)  # 1 en stock, 1 por recibir
+        f = self.fila('aereo', self.t26)
+        self.assertEqual((f.en_stock, f.por_recibir), (1, 1))
+        self.assertEqual(f.por_ritmo, 1)  # ceil(1 × 3) − 2
+
+    def test_aereo_y_maritimo_se_suman(self):
+        la = self.lote(creado=hace(6), cantidad=2)
+        lm = self.lote(creado=hace(5), via='maritimo', cantidad=2, precio='300')
+        self.vender(la, 2, hace(1))
+        self.vender(lm, 1, hace(1))
+        for via in ('aereo', 'maritimo'):
+            f = self.fila(via, self.t26)
+            self.assertEqual(f.vendidos, 3, via)
+            self.assertEqual(f.por_recibir, 1, via)
+
+    def test_nacional_va_aparte(self):
+        var_n = crear_variante(self.base, 'nacional', costo=Decimal('400'))
+        ln = self.lote(creado=hace(3), via='nacional', tipo=var_n, cantidad=2, precio='350')
+        self.vender(ln, 2, hace(1))
+        self.assertIsNone(self.fila('aereo', self.t26))
+        self.assertEqual(self.fila('nacional', self.t26).vendidos, 2)
+
+    def test_ultimo_resurtido_es_por_fila(self):
+        l26 = self.lote(creado=hace(6), cantidad=3)
+        self.vender(l26, 3, hace(2))
+        self.lote(creado=hace(1), talla=self.t27, cantidad=2)  # solo talla 27
+        self.assertEqual(self.fila('aereo', self.t26).vendidos, 3)
+
+    def test_tope_de_8_semanas_en_vendidos(self):
+        lote = self.lote(creado=hace(20), cantidad=2)
+        self.vender(lote, 2, hace(12))
+        self.assertIsNone(self.fila('aereo', self.t26))  # sin ventas recientes ni stock
+
+    def test_lote_cancelado_no_cuenta(self):
+        lote = self.lote(creado=hace(6), cantidad=3)
+        self.vender(lote, 3, hace(2))
+        cancelado = self.lote(creado=hace(1), cantidad=2)
+        cancelar_lote(cancelado, usuario=self.user, motivo='no llegó')
+        f = self.fila('aereo', self.t26)
+        self.assertEqual(f.por_recibir, 0)
+        self.assertEqual(f.vendidos, 3)  # el cancelado no reinicia el contador
+
+    def test_historia_corta_divide_entre_semanas_reales(self):
+        lote = self.lote(creado=hace(2), cantidad=4)
+        self.vender(lote, 4, hace(0, dias=3))
+        f = self.fila('aereo', self.t26)
+        self.assertEqual(f.por_ritmo, 6)  # 4/2 = 2 por semana × 3 semanas
+
+    def test_fila_sin_ventas_ni_stock_no_aparece(self):
+        self.assertEqual(sugerencias('aereo', ahora=AHORA), [])
+
+    def test_tipo_sin_tallas_no_aparece(self):
+        gorra = TipoArticulo(nombre='Gorra NY', keywords='gorra ny', costo=Decimal('150'))
+        gorra.full_clean()
+        gorra.save()
+        self.assertFalse(any(m.base.pk == gorra.pk for m in sugerencias('aereo', ahora=AHORA)))
+
+    def test_filas_con_sugerido_primero(self):
+        l26 = self.lote(creado=hace(10), cantidad=2)
+        self.recibir(l26, 2)  # stock 2, sin ventas → sugerido 0
+        l27 = self.lote(creado=hace(4), talla=self.t27, cantidad=2)
+        self.vender(l27, 2, hace(1))
+        [m] = sugerencias('aereo', ahora=AHORA)
+        self.assertEqual([f.talla.pk for f in m.filas], [self.t27.pk, self.t26.pk])
+        self.assertEqual(m.filas[1].sugerido, 0)
+
+    def test_sin_tarifa_de_la_via(self):
+        from inventario.models import TarifaFlete
+        TarifaFlete.objects.filter(via='aereo').delete()
+        with self.assertRaises(ValueError):
+            sugerencias('aereo', ahora=AHORA)
+
+
+class UltimoPrecioTests(SugerenciasBase):
+    def test_ultimo_precio_de_la_misma_via(self):
+        self.lote(creado=hace(6), precio='340')
+        self.lote(creado=hace(2), precio='360')
+        self.assertEqual(ultimo_precio(self.base, 'aereo'), (Decimal('360.00'), 'aereo'))
+
+    def test_ultimo_precio_cae_a_la_otra_via_importada(self):
+        self.lote(creado=hace(2), via='maritimo', precio='300')
+        self.assertEqual(ultimo_precio(self.base, 'aereo'), (Decimal('300.00'), 'maritimo'))
+
+    def test_nacional_no_toma_precios_importados(self):
+        self.lote(creado=hace(2), precio='360')
+        self.assertEqual(ultimo_precio(self.base, 'nacional'), (None, None))
+
+    def test_sin_historial_de_precio(self):
+        self.lote(creado=hace(2), origen='inicial', precio=None)
+        self.assertEqual(ultimo_precio(self.base, 'aereo'), (None, None))
+
+    def test_el_precio_viaja_en_la_sugerencia(self):
+        lote = self.lote(creado=hace(3), via='maritimo', precio='300')
+        self.vender(lote, 1, hace(1))
+        [m] = sugerencias('aereo', ahora=AHORA)
+        self.assertEqual((m.precio, m.precio_via), (Decimal('300.00'), 'maritimo'))
