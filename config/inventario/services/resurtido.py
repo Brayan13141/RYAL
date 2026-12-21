@@ -101,11 +101,17 @@ def sugerencias(via: str, *, ahora: datetime | None = None) -> list[ModeloSugeri
                        .values_list(*llave, 'vendido_at')):
         ventas.setdefault(tuple(k), []).append(cuando)
 
+    # Colores que siguen en cada modelo: uno quitado ya no se pide (y el alta lo rechazaría).
+    asignados = set(TipoArticulo.colores.through.objects.values_list(
+        'tipoarticulo_id', 'color_id'))
+
     crudas = []
     for a in agregados:
         if not (a['vendidos_ventana'] or a['en_stock'] or a['por_recibir']):
             continue
         if a['ultimo'] is None:
+            continue
+        if (a['tipo__padre_id'], a['color_id']) not in asignados:
             continue
         k = (a['tipo__padre_id'], a['color_id'], a['talla_id'])
         desde = max(a['ultimo'], inicio)

@@ -184,6 +184,13 @@ class SugerenciasTests(SugerenciasBase):
         with self.assertRaises(ValueError):
             sugerencias('aereo', ahora=AHORA)
 
+    def test_color_quitado_del_modelo_no_se_sugiere(self):
+        # El alta rechaza un color que ya no está en el modelo: sugerirlo tumbaría el lote.
+        lote = self.lote(creado=hace(4), cantidad=3)
+        self.vender(lote, 3, hace(1))
+        self.base.colores.remove(self.color)
+        self.assertIsNone(self.fila('aereo', self.t26))
+
 
 class UltimoPrecioTests(SugerenciasBase):
     def test_ultimo_precio_de_la_misma_via(self):
