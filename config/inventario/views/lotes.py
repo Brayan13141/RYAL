@@ -449,3 +449,14 @@ def lote_vendidos(request, pk):
         'lote': lote, 'vendidos': vendidos_del_lote(lote, **filtros), 'f': filtros,
         'hay_filtros': any(v is not None for v in filtros.values()),
     })
+
+
+@staff_member_required
+def lote_pedido_proveedor(request, pk):
+    """PDF para mandarle al proveedor: foto, tallas MX y EU y cantidades, sin dinero."""
+    from django.http import HttpResponse
+    from inventario.pedido_proveedor import pdf_pedido_proveedor
+    lote = get_object_or_404(Lote, pk=pk)
+    respuesta = HttpResponse(pdf_pedido_proveedor(lote), content_type='application/pdf')
+    respuesta['Content-Disposition'] = f'inline; filename="pedido-{lote.pk}.pdf"'
+    return respuesta

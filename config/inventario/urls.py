@@ -24,6 +24,7 @@ urlpatterns = [
     path('lotes/<int:pk>/tallas/<int:tipo_id>/<int:color_id>/<int:talla_id>/',
          lotes.lote_tallas, name='lote_tallas'),
     path('lotes/<int:pk>/etiquetas/', etiquetas.etiquetas_lote, name='etiquetas_lote'),
+    path('lotes/<int:pk>/pedido-proveedor.pdf', lotes.lote_pedido_proveedor, name='lote_pedido_proveedor'),
     path('importar/', importar.importar, name='importar'),
     path('importar/preview/', importar.importar_preview, name='importar_preview'),
     path('importar/confirmar/', importar.importar_confirmar, name='importar_confirmar'),

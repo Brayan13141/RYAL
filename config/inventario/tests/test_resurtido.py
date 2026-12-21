@@ -304,3 +304,79 @@ class ResurtidoVistaTests(LotesVistaBase):
         self.assertEqual(r.status_code, 400)
         self.assertIn('falta el precio', r.json()['error'])
         self.assertEqual(Lote.objects.count(), 0)
+
+
+# ── PDF del pedido al proveedor ──────────────────────────────────────────────
+from inventario.pedido_proveedor import pdf_pedido_proveedor  # noqa: E402
+
+
+class PedidoProveedorTests(LotesVistaBase):
+    def setUp(self):
+        super().setUp()
+        from inventario.models import TallaCalzado
+        self.t26 = TallaCalzado.objects.get(mx_cm=Decimal('26'))
+        self.t27 = TallaCalzado.objects.get(mx_cm=Decimal('27'))
+
+    def lote(self, origen='manual', lineas=None):
+        from inventario.services.lotes import crear_lote
+        precio = None if origen == 'inicial' else Decimal('360')
+        lineas = lineas or [
+            {'tipo': self.var_a, 'color': self.color, 'talla': self.t26, 'cantidad': 2,
+             'precio_proveedor': precio},
+            {'tipo': self.var_a, 'color': self.color, 'talla': self.t27, 'cantidad': 1,
+             'precio_proveedor': precio}]
+        return crear_lote(via='aereo', origen=origen, lineas=lineas, usuario=self.staff,
+                          referencia='Resurtido aéreo')
+
+    def get(self, lote):
+        return self.client.get(reverse('inventario:lote_pedido_proveedor', args=[lote.pk]))
+
+    def test_pdf_con_tallas_mx_y_eu_y_totales(self):
+        r = self.get(self.lote())
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        eu26 = format(self.t26.eu.normalize(), 'f').encode()
+        self.assertIn(b'MX 26', r.content)
+        self.assertIn(b'EU ' + eu26, r.content)
+        self.assertIn(b'MX 27', r.content)
+        self.assertIn(b'Total: 3 pares', r.content)
+        self.assertIn(b'Jordan 4', r.content)
+
+    def test_pdf_sin_dinero(self):
+        import re
+        pdf = pdf_pedido_proveedor(self.lote())
+        # Solo el texto dibujado: las imágenes (el logo) van en ASCII85 y pueden traer '$'.
+        textos = re.findall(rb'\((.*?)\) Tj', pdf)
+        self.assertTrue(textos)
+        self.assertFalse([t for t in textos if b'$' in t or b'360' in t], textos)
+
+    def test_anulados_no_salen(self):
+        lote = self.lote()
+        par = lote.pares.filter(talla=self.t26).first()
+        par.transicionar('anulado', usuario=self.staff, origen='edicion')
+        pdf = pdf_pedido_proveedor(lote)
+        self.assertIn(b'Total: 2 pares', pdf)
+
+    def test_talla_sin_eu(self):
+        from inventario.models import TallaCalzado
+        TallaCalzado.objects.filter(pk=self.t27.pk).update(eu=None)
+        pdf = pdf_pedido_proveedor(self.lote())
+        self.assertIn(b'MX 27 \\267 EU \\227', pdf)  # "MX 27 · EU —" en WinAnsi
+        self.assertIn(b'Total: 3 pares', pdf)
+
+    def test_lote_inicial_y_cancelado_tambien(self):
+        from inventario.services.lotes import cancelar_lote
+        self.assertEqual(self.get(self.lote(origen='inicial')).status_code, 200)
+        cancelado = self.lote()
+        cancelar_lote(cancelado, usuario=self.staff, motivo='no llegó')
+        self.assertEqual(self.get(cancelado).status_code, 200)
+
+    def test_requiere_staff(self):
+        lote = self.lote()
+        self.client.logout()
+        self.assertEqual(self.get(lote).status_code, 302)
+
+    def test_detalle_del_lote_tiene_el_boton(self):
+        lote = self.lote()
+        r = self.client.get(reverse('inventario:lote_detalle', args=[lote.pk]))
+        self.assertContains(r, reverse('inventario:lote_pedido_proveedor', args=[lote.pk]))

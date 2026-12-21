@@ -18,6 +18,7 @@
     </div>
   </div>
   <div class="inv-actions">
+    <a href="{% url 'inventario:lote_pedido_proveedor' lote.pk %}" target="_blank" class="inv-btn-ghost" title="Foto, tallas MX y EU y cantidades, sin precios"><i class="bi bi-file-earmark-pdf"></i> Pedido al proveedor</a>
     {% if not lote.cancelado_at %}
     <a href="{% url 'inventario:escanear' %}?lote={{ lote.pk }}" class="btn-g"><i class="bi bi-upc-scan"></i> Escanear este lote</a>
     {% endif %}
