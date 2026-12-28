@@ -1,0 +1,27 @@
+{# Barra de selección de pendientes. Se incluye dos veces: arriba y al final (`abajo`). #}
+<div class="sel-bar{% if abajo %} sel-bar-abajo{% endif %}" id="sel-bar{% if abajo %}-abajo{% endif %}">
+  <input type="checkbox" class="js-check-all" id="check-all-pend{% if abajo %}-abajo{% endif %}"
+         style="width:16px;height:16px;accent-color:#D4AF37;cursor:pointer;flex-shrink:0;">
+  <label for="check-all-pend{% if abajo %}-abajo{% endif %}">Seleccionar todos</label>
+  <span class="js-sel-count" style="display:none;"></span>
+  <div class="js-bulk-actions d-flex gap-2 ms-1 d-none">
+    <button type="button" class="btn-bulk-approve js-bulk-approve">✓ Aprobar</button>
+    <button type="button" class="btn-bulk-reject js-bulk-reject">✗ Rechazar</button>
+  </div>
+
+  {# Aplica a los tres caminos: tarjeta, selección múltiple y "Aprobar página" #}
+  <div class="modo-switch js-modo" id="aprobar-modo{% if abajo %}-abajo{% endif %}">
+    <span>Aprobar como:</span>
+    <div class="modo-opts">
+      <input type="radio" name="modo_aprobar{% if abajo %}_abajo{% endif %}" id="modo-activo{% if abajo %}-abajo{% endif %}" value="1" checked>
+      <label for="modo-activo{% if abajo %}-abajo{% endif %}" title="El producto sale a la tienda al aprobarlo">Activo</label>
+      <input type="radio" name="modo_aprobar{% if abajo %}_abajo{% endif %}" id="modo-oculto{% if abajo %}-abajo{% endif %}" value="0">
+      <label for="modo-oculto{% if abajo %}-abajo{% endif %}" title="Se aprueba pero NO sale a la tienda: lo ves después en Productos → Inactivos">🚫 Desactivado</label>
+    </div>
+  </div>
+  {% if abajo %}
+  <button type="button" class="btn btn-sm btn-success js-approve-page" style="white-space:nowrap;">
+    ✓ Aprobar página ({{ page_obj|length }})
+  </button>
+  {% endif %}
+</div>

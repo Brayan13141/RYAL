@@ -2984,6 +2984,96 @@ class CategoriaSinTraduccionTests(TestCase):
         self.assertTrue(Category.objects.get(slug='gorra-cax').is_active)
 
 
+class RenombrarCategoriaChinaTests(TestCase):
+    """2026-12-28: «热门运动服» estaba visible en la tienda con 132 productos. El
+    slug sale del nombre: traducirla sin buscar la que ya existe crearía una
+    copia en español y mudaría ahí los productos (y sus URLs)."""
+
+    PADRE = {'id': 'CA20261212113000001425', 'name_es': '热门运动服', 'name_zh': '热门运动服'}
+
+    def _cargar(self, padre, subs):
+        data = {
+            'products': [{'sku': 'PRRELLENO', 'name': 'PRRELLENO', 'category_id': subs[0]['id'],
+                          'category': '', 'images': [], 'sizes': [], 'colors': [],
+                          'url': 'https://www.modaverse.vip/#/proinfo/PRRELLENO'}],
+            'categories': [{**padre, 'subcategories': subs}],
+        }
+        with mock.patch.object(LoadCommand, '_read_modaverse_json', return_value=data):
+            call_command('load_productos', '--no-images', stdout=StringIO())
+
+    def test_la_raiz_se_renombra_sin_duplicarse_ni_cambiar_de_url(self):
+        raiz = Category.objects.create(name='热门运动服', slug='categoria-113000001425')
+        self._cargar(self.PADRE, [{'id': 'S1', 'name_es': 'Nike', 'name_zh': '耐克'}])
+        raiz.refresh_from_db()
+        self.assertEqual((raiz.name, raiz.slug), ('Ropa deportiva', 'categoria-113000001425'))
+        self.assertEqual(Category.objects.filter(parent=None).exclude(slug='general').count(), 1)
+
+    def test_las_hijas_con_sufijo_del_padre_no_se_duplican(self):
+        """«adidas» chocaba con otra y quedó como `adidas-categori` (8 letras del padre)."""
+        otra = Category.objects.create(name='zapato', slug='zapato')
+        Category.objects.create(name='adidas', slug='adidas', parent=otra)
+        raiz = Category.objects.create(name='热门运动服', slug='categoria-113000001425')
+        hija = Category.objects.create(name='adidas', slug='adidas-categori', parent=raiz)
+        self._cargar(self.PADRE, [{'id': 'S1', 'name_es': 'adidas', 'name_zh': '阿迪'}])
+        self.assertEqual(list(Category.objects.filter(parent=raiz)), [hija])
+
+    def test_la_sub_se_renombra_con_el_json_en_chino_y_ya_traducido(self):
+        gorra = Category.objects.create(name='Gorra', slug='gorra')
+        for name_es in ('主题帽子', 'Gorra temática'):
+            with self.subTest(name_es=name_es):
+                Category.objects.filter(parent=gorra).delete()
+                sub = Category.objects.create(
+                    name='主题帽子', slug='gorra-113000000506', parent=gorra, is_active=False)
+                self._cargar({'id': 'P', 'name_es': 'Gorra', 'name_zh': '帽子'}, [
+                    {'id': 'CA20261212113000000506', 'name_es': name_es, 'name_zh': '主题帽子'}])
+                sub.refresh_from_db()
+                self.assertEqual(sub.name, 'Gorra temática')
+                self.assertFalse(sub.is_active)  # renombrar no la publica
+                self.assertEqual(Category.objects.filter(parent=gorra).count(), 1)
+
+    def test_nombre_mezclado_conserva_su_slug(self):
+        padre = Category.objects.create(name='Camisetas/Sudaderas Calidad 1:1', slug='camisetassudaderas-calidad-11')
+        sub = Category.objects.create(name='高奢T恤', slug='t', parent=padre, is_active=False)
+        self._cargar({'id': 'P', 'name_es': padre.name, 'name_zh': '1:1'},
+                     [{'id': 'S1', 'name_es': '高奢T恤', 'name_zh': '高奢T恤'}])
+        sub.refresh_from_db()
+        self.assertEqual((sub.name, sub.slug), ('Playeras de lujo', 't'))
+        self.assertEqual(Category.objects.filter(parent=padre).count(), 1)
+
+    def test_se_renombra_aunque_el_slug_en_espanol_sea_el_mismo(self):
+        padre = Category.objects.create(name='zapato', slug='zapato')
+        sub = Category.objects.create(name='Nike Shox TL 系列', slug='nike-shox-tl', parent=padre)
+        self._cargar({'id': 'P', 'name_es': 'zapato', 'name_zh': '鞋'},
+                     [{'id': 'S1', 'name_es': 'Nike Shox TL 系列', 'name_zh': 'Nike Shox TL 系列'}])
+        sub.refresh_from_db()
+        self.assertEqual(sub.name, 'Nike Shox TL')
+        self.assertEqual(Category.objects.filter(parent=padre).count(), 1)
+
+    def test_control_un_nombre_puesto_a_mano_no_se_pisa(self):
+        raiz = Category.objects.create(name='Deportes RYAL', slug='categoria-113000001425')
+        self._cargar(self.PADRE, [{'id': 'S1', 'name_es': 'Nike', 'name_zh': '耐克'}])
+        raiz.refresh_from_db()
+        self.assertEqual(raiz.name, 'Deportes RYAL')
+
+    def test_una_raiz_sin_traduccion_se_crea_oculta(self):
+        self._cargar({'id': 'CAX', 'name_es': '神秘', 'name_zh': '神秘'},
+                     [{'id': 'S1', 'name_es': 'Nike', 'name_zh': '耐克'}])
+        self.assertFalse(Category.objects.get(name='神秘').is_active)
+
+    def test_no_quedan_nombres_chinos_de_los_vistos_en_produccion(self):
+        from catalog.modaverse import tiene_cjk
+        for zh in ('高奢POLO', '高奢T恤', '高奢卫衣系列', '高奢牛仔裤', '主题帽子', '潘多拉项链',
+                   '蒂芙尼首饰', '蒂芙尼项链', '热门运动服', 'APM首饰', 'APM戒指',
+                   'Adidas Boston 13代（带碳柱）', 'Adidas Evo SL 2代 (带碳板)',
+                   'Adidas Evo SL ATR(带防水，尼龙扭转片)', 'Adidas Evo SL (带碳板)',
+                   'Adidas Por4 (带全掌碳柱)', 'Adidas por5 (环形碳板 后跟电镀倒影)',
+                   'Adios Pro Evo 1(带全掌碳柱)', 'ASICS（亚瑟士）GEL-NYC', ' Nike Air Max 720 系列',
+                   'Nike Shox TL 系列', 'Skechers（斯凯奇）Go Walk ',
+                   'The North Face（北面）Glenclyffe Urban / Base Camp Voyager'):
+            with self.subTest(zh=zh):
+                self.assertFalse(tiene_cjk(nombre_categoria(zh, zh)))
+
+
 class FusionarArbolTests(TestCase):
     """El proveedor saca subcategorías de su menú pero su API las sigue sirviendo
     (2026-12: «Sombrero de ala plana AA01» devolvía 486 gorras). El scraper solo

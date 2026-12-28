@@ -184,6 +184,28 @@ def _slug_categoria(nombre, api_id, prefijo='categoria', largo=50):
     return f'{(prefijo or "categoria")[:largo - len(sufijo) - 1]}-{sufijo}'
 
 
+def _categoria_con_slug_chino(nodo, nombre, parent, prefijo='categoria', largo=50):
+    """Categoría creada con el nombre en chino, antes de que hubiera traducción.
+
+    El slug sale del nombre: al traducirlo cambia, y sin esta búsqueda se crearía
+    una copia en español que se llevaría los productos y dejaría muertas las URLs.
+    Se conserva el slug y solo se renombra lo que sigue en chino (un nombre puesto
+    en el panel no se pisa). None si `nombre` no salió de nuestra traducción.
+    """
+    zh = (nodo.get('name_zh') or '').strip() or (nodo.get('name_es') or '').strip()
+    if not tiene_cjk(zh) or tiene_cjk(nombre) or nombre_categoria(None, zh) != nombre:
+        return None
+    viejo = _slug_categoria(zh, nodo.get('id'), prefijo, largo)
+    slugs = [viejo]
+    if parent is not None:
+        slugs.append(f'{viejo}-{prefijo[:8]}'[:50])
+    cat = Category.objects.filter(slug__in=slugs, parent=parent).first()
+    if cat and tiene_cjk(cat.name):
+        cat.name = nombre
+        cat.save(update_fields=['name'])
+    return cat
+
+
 class Command(BaseCommand):
     help = 'Carga productos desde scraped_modaverse.json y scraped_yupoo.json'
 
@@ -290,8 +312,15 @@ class Command(BaseCommand):
         if categories_tree:
             self.stdout.write('\n  Creando jerarquía de categorías...')
             for order_idx, cat_data in enumerate(categories_tree):
-                parent_name = cat_data.get('name_es') or cat_data.get('name_zh') or 'General'
+                parent_name = nombre_categoria(
+                    cat_data.get('name_es'), cat_data.get('name_zh')) or 'General'
                 parent_slug = _slug_categoria(parent_name, cat_data.get('id'))
+                actual = Category.objects.filter(slug=parent_slug).first()
+                if actual is None or tiene_cjk(actual.name):
+                    heredada = _categoria_con_slug_chino(cat_data, parent_name, None)
+                    if heredada:
+                        # También es el prefijo de los slugs de sus hijas.
+                        parent_slug = heredada.slug
                 pricing     = PARENT_PRICING.get(parent_slug, _DEFAULT_PRICING)
 
                 parent_obj, created = Category.objects.get_or_create(
@@ -302,7 +331,7 @@ class Command(BaseCommand):
                         'shipping_cost': pricing['shipping'],
                         'profit_margin': pricing['margin'],
                         'display_order': pricing['order'],
-                        'is_active':     True,
+                        'is_active':     not tiene_cjk(parent_name),
                     }
                 )
                 cat_map[cat_data['id']] = parent_obj
@@ -323,6 +352,12 @@ class Command(BaseCommand):
                     existing = Category.objects.filter(slug=sub_slug).exclude(parent=parent_obj).first()
                     if existing:
                         sub_slug = f'{sub_slug_base}-{parent_slug[:8]}'[:50]
+                    actual = Category.objects.filter(slug=sub_slug).first()
+                    if actual is None or tiene_cjk(actual.name):
+                        heredada = _categoria_con_slug_chino(
+                            sub_data, sub_name, parent_obj, parent_slug, largo=45)
+                        if heredada:
+                            sub_slug = heredada.slug
 
                     sub_obj, sub_created = Category.objects.get_or_create(
                         slug=sub_slug,

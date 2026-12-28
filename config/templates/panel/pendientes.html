@@ -70,7 +70,7 @@
     margin: 0;
     user-select: none;
   }
-  #sel-count-badge {
+  .js-sel-count {
     font-size: 12px;
     color: #D4AF37;
     font-weight: 600;
@@ -89,6 +89,8 @@
   }
   .btn-bulk-approve:hover { background: rgba(40,167,69,.35); }
   .btn-bulk-approve:disabled { opacity: .5; cursor: not-allowed; }
+
+  .sel-bar-abajo { margin: 18px 0 0; }
 
   /* ── Switch "Aprobar como": activo (verde) u oculto (ámbar) ── */
   .modo-switch {
@@ -131,7 +133,7 @@
   }
   .btn-approve.modo-oculto:hover,
   .btn-bulk-approve.modo-oculto:hover { background: rgba(224,166,60,.3); }
-  #btn-approve-all.modo-oculto {
+  .js-approve-page.modo-oculto {
     background: #e0a63c;
     border-color: #e0a63c;
     color: #1a1a1a;
@@ -292,7 +294,7 @@
   <div class="d-flex align-items-center gap-2">
     <small class="text-muted d-none d-sm-inline">Revisa y aprueba los productos nuevos detectados en el scrape.</small>
     {% if status_filter == 'pending' and page_obj.object_list %}
-    <button type="button" id="btn-approve-all" class="btn btn-sm btn-success"
+    <button type="button" id="btn-approve-all" class="btn btn-sm btn-success js-approve-page"
             style="white-space:nowrap;">
       ✓ Aprobar página ({{ page_obj|length }})
     </button>
@@ -357,27 +359,7 @@
 
 {# ── Barra de selección masiva (solo en pendientes) ── #}
 {% if status_filter == 'pending' and page_obj.object_list %}
-<div class="sel-bar" id="sel-bar">
-  <input type="checkbox" id="check-all-pend"
-         style="width:16px;height:16px;accent-color:#D4AF37;cursor:pointer;flex-shrink:0;">
-  <label for="check-all-pend">Seleccionar todos</label>
-  <span id="sel-count-badge" style="display:none;"></span>
-  <div id="bulk-actions" style="display:none;" class="d-flex gap-2 ms-1">
-    <button id="bulk-approve-btn" class="btn-bulk-approve">✓ Aprobar</button>
-    <button id="bulk-reject-btn" class="btn-bulk-reject">✗ Rechazar</button>
-  </div>
-
-  {# Aplica a los tres caminos: tarjeta, selección múltiple y "Aprobar página" #}
-  <div class="modo-switch" id="aprobar-modo">
-    <span>Aprobar como:</span>
-    <div class="modo-opts">
-      <input type="radio" name="modo_aprobar" id="modo-activo" value="1" checked>
-      <label for="modo-activo" title="El producto sale a la tienda al aprobarlo">Activo</label>
-      <input type="radio" name="modo_aprobar" id="modo-oculto" value="0">
-      <label for="modo-oculto" title="Se aprueba pero NO sale a la tienda: lo ves después en Productos → Inactivos">🚫 Desactivado</label>
-    </div>
-  </div>
-</div>
+  {% include "panel/_pendientes_barra.html" with abajo=False %}
 {% endif %}
 
 {% if page_obj.object_list %}
@@ -483,6 +465,11 @@
   {% endfor %}
 </div>
 
+{# ── La misma barra al final: no hay que volver a subir para aprobar o rechazar ── #}
+{% if status_filter == 'pending' %}
+  {% include "panel/_pendientes_barra.html" with abajo=True %}
+{% endif %}
+
 {# ── Paginación ── #}
 {% if page_obj.has_other_pages and per_page != 'todos' %}
 <nav class="mt-4">
@@ -543,192 +530,143 @@ function rejectProduct(pk, btn) {
   form.submit();
 }
 
+// Los controles están dos veces (arriba y al final de las tarjetas) y siempre
+// muestran lo mismo: por eso todo se busca por clase y se pinta en todas.
+const todos = sel => [...document.querySelectorAll(sel)];
+
 // ─── Switch "Aprobar como" ───────────────────────────────────────────────────
 // Vive en sessionStorage: sobrevive el paginado (sin recargar, así no se
 // pierden ediciones de nombre/precio a medio hacer) y se resetea solo a
 // "Activo" al cerrar la pestaña, para no aprobar un lote oculto sin querer.
 const AprobarModo = (function(){
-  const KEY   = 'ryal_pendientes_modo_aprobar';
-  const box   = document.getElementById('aprobar-modo');
-  const selBar = document.getElementById('sel-bar');
-  const btnAll = document.getElementById('btn-approve-all');
-  const bulkBtn = document.getElementById('bulk-approve-btn');
-
-  function get() {
-    if (!box) return '1';                     // sin switch (pestaña de aprobados)
-    const on = box.querySelector('input:checked');
-    return on && on.value === '0' ? '0' : '1';
-  }
+  const KEY    = 'ryal_pendientes_modo_aprobar';
+  const radios = todos('.js-modo input');
+  let modo = '1';
 
   function paint() {
-    const oculto = get() === '0';
+    const oculto = modo === '0';
 
-    document.querySelectorAll('.activar-field').forEach(f => f.value = oculto ? '0' : '1');
-    document.querySelectorAll('.btn-approve').forEach(b => {
+    radios.forEach(r => r.checked = r.value === modo);
+    todos('.activar-field').forEach(f => f.value = modo);
+    todos('.btn-approve').forEach(b => {
       b.classList.toggle('modo-oculto', oculto);
       b.textContent = oculto ? '✓ Aprobar oculto' : '✓ Aprobar';
     });
-    if (selBar)  selBar.classList.toggle('modo-oculto', oculto);
-    if (bulkBtn) bulkBtn.classList.toggle('modo-oculto', oculto);
-    if (btnAll) {
-      btnAll.classList.toggle('modo-oculto', oculto);
-      btnAll.textContent = oculto
+    todos('.sel-bar, .js-bulk-approve').forEach(e => e.classList.toggle('modo-oculto', oculto));
+    todos('.js-approve-page').forEach(b => {
+      b.classList.toggle('modo-oculto', oculto);
+      b.textContent = oculto
         ? '✓ Aprobar página oculta ({{ page_obj|length }})'
         : '✓ Aprobar página ({{ page_obj|length }})';
-    }
+    });
+    document.dispatchEvent(new Event('modo-aprobar'));
   }
 
-  if (box) {
-    let guardado = null;
-    try { guardado = sessionStorage.getItem(KEY); } catch(e) {}
-    if (guardado === '0') box.querySelector('input[value="0"]').checked = true;
-
-    box.querySelectorAll('input').forEach(r => r.addEventListener('change', () => {
-      try { sessionStorage.setItem(KEY, get()); } catch(e) {}
+  if (radios.length) {
+    try { if (sessionStorage.getItem(KEY) === '0') modo = '0'; } catch(e) {}
+    radios.forEach(r => r.addEventListener('change', () => {
+      modo = r.value === '0' ? '0' : '1';
+      try { sessionStorage.setItem(KEY, modo); } catch(e) {}
       paint();
     }));
     paint();
   }
 
-  return { get, paint, oculto: () => get() === '0' };
+  return { get: () => modo, paint, oculto: () => modo === '0' };
 })();
+
+// ─── Envío en lote (página completa o seleccionados) ─────────────────────────
+const BOTONES_LOTE = '.js-approve-page, .js-bulk-approve, .js-bulk-reject';
+
+async function enviarLote(action, pks) {
+  const botones = todos(BOTONES_LOTE);
+  botones.forEach(b => b.disabled = true);
+
+  const body = new FormData();
+  body.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+  body.append('action', action);
+  body.append('activar', AprobarModo.get());
+  pks.forEach(pk => body.append('pks', pk));
+
+  try {
+    const res  = await fetch('{% url "panel:pendientes_approve_all" %}', { method: 'POST', body });
+    const data = await res.json();
+    if (data.errors && data.errors.length) {
+      alert(`Procesados: ${data.approved}. Errores:\n${data.errors.join('\n')}`);
+    }
+    // Preservar todos los filtros actuales, volver a página 1
+    const params = new URLSearchParams(window.location.search);
+    params.set('page', '1');
+    window.location.search = params.toString();
+  } catch(e) {
+    alert('Error de red. Intenta de nuevo.');
+    botones.forEach(b => b.disabled = false);
+    AprobarModo.paint();
+  }
+}
 
 // ─── Aprobar página completa ──────────────────────────────────────────────────
-(function(){
-  const btn = document.getElementById('btn-approve-all');
-  if (!btn) return;
-
-  const pks = [...document.querySelectorAll('.pcard-approve-form')].map(f => f.dataset.pk);
-  if (!pks.length) { btn.style.display = 'none'; return; }
-
-  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
-
-  btn.addEventListener('click', async () => {
-    const destino = AprobarModo.oculto()
-      ? 'DESACTIVADOS (no salen a la tienda)'
-      : 'activos';
-    if (!confirm(`¿Aprobar los ${pks.length} productos de esta página como ${destino}, con sus valores actuales?`)) return;
-    btn.disabled = true;
-    btn.textContent = 'Aprobando…';
-
-    const body = new FormData();
-    body.append('csrfmiddlewaretoken', csrf);
-    pks.forEach(pk => body.append('pks', pk));
-    body.append('action', 'approve');
-    body.append('activar', AprobarModo.get());
-
-    try {
-      const res = await fetch('{% url "panel:pendientes_approve_all" %}', { method: 'POST', body });
-      const data = await res.json();
-      if (data.errors && data.errors.length) {
-        alert(`Aprobados: ${data.approved}. Errores:\n${data.errors.join('\n')}`);
-      }
-      // Preservar todos los filtros actuales, resetear a página 1
-      const params = new URLSearchParams(window.location.search);
-      params.set('page', '1');
-      window.location.search = params.toString();
-    } catch(e) {
-      alert('Error de red al aprobar. Intenta de nuevo.');
-      btn.disabled = false;
-      AprobarModo.paint();
-    }
-  });
-})();
+todos('.js-approve-page').forEach(btn => btn.addEventListener('click', () => {
+  const pks = todos('.pcard-approve-form').map(f => f.dataset.pk);
+  const destino = AprobarModo.oculto()
+    ? 'DESACTIVADOS (no salen a la tienda)'
+    : 'activos';
+  if (!confirm(`¿Aprobar los ${pks.length} productos de esta página como ${destino}, con sus valores actuales?`)) return;
+  btn.textContent = 'Aprobando…';
+  enviarLote('approve', pks);
+}));
 
 // ─── Selección masiva con checkboxes ─────────────────────────────────────────
 (function(){
-  const checkAll   = document.getElementById('check-all-pend');
-  if (!checkAll) return;  // solo aplica en status=pending
+  const checkAlls = todos('.js-check-all');
+  if (!checkAlls.length) return;  // solo aplica en status=pending
 
-  const csrf        = document.querySelector('[name=csrfmiddlewaretoken]').value;
-  const selBadge    = document.getElementById('sel-count-badge');
-  const bulkActions = document.getElementById('bulk-actions');
-  const approveBtn  = document.getElementById('bulk-approve-btn');
-  const rejectBtn   = document.getElementById('bulk-reject-btn');
-
-  function getBoxes()    { return [...document.querySelectorAll('.pcard-check')]; }
-  function getSelected() { return getBoxes().filter(c => c.checked); }
+  const boxes       = todos('.pcard-check');
+  const getSelected = () => boxes.filter(c => c.checked);
 
   function updateUI() {
-    const sel = getSelected();
-    const all = getBoxes();
+    const n = getSelected().length;
+    const s = n !== 1 ? 's' : '';
 
-    if (sel.length === 0) {
-      selBadge.style.display    = 'none';
-      bulkActions.style.display = 'none';
-      checkAll.checked      = false;
-      checkAll.indeterminate = false;
-    } else {
-      selBadge.style.display    = 'inline';
-      bulkActions.style.display = 'flex';
-      selBadge.textContent      = `${sel.length} seleccionado${sel.length !== 1 ? 's' : ''}`;
-      approveBtn.textContent    = AprobarModo.oculto()
-        ? `✓ Aprobar ocultos (${sel.length})`
-        : `✓ Aprobar (${sel.length})`;
-      rejectBtn.textContent     = `✗ Rechazar (${sel.length})`;
-      checkAll.checked      = sel.length === all.length;
-      checkAll.indeterminate = sel.length > 0 && sel.length < all.length;
-    }
+    boxes.forEach(c => document.getElementById('pcard-' + c.value)
+                               .classList.toggle('selected', c.checked));
+    checkAlls.forEach(c => {
+      c.checked       = n > 0 && n === boxes.length;
+      c.indeterminate = n > 0 && n < boxes.length;
+    });
+    todos('.js-sel-count').forEach(e => {
+      e.style.display = n ? 'inline' : 'none';
+      e.textContent   = `${n} seleccionado${s}`;
+    });
+    todos('.js-bulk-actions').forEach(e => e.classList.toggle('d-none', !n));
+    todos('.js-bulk-approve').forEach(b => {
+      b.textContent = AprobarModo.oculto() ? `✓ Aprobar ocultos (${n})` : `✓ Aprobar (${n})`;
+    });
+    todos('.js-bulk-reject').forEach(b => b.textContent = `✗ Rechazar (${n})`);
   }
 
-  // Seleccionar / deseleccionar todos
-  checkAll.addEventListener('change', () => {
-    getBoxes().forEach(c => {
-      c.checked = checkAll.checked;
-      document.getElementById('pcard-' + c.value)
-               .classList.toggle('selected', checkAll.checked);
-    });
+  checkAlls.forEach(todo => todo.addEventListener('change', () => {
+    boxes.forEach(c => c.checked = todo.checked);
     updateUI();
-  });
+  }));
+  boxes.forEach(c => c.addEventListener('change', updateUI));
+  document.addEventListener('modo-aprobar', updateUI);
+  updateUI();
 
-  // Checkboxes individuales
-  document.querySelectorAll('.pcard-check').forEach(c => {
-    c.addEventListener('change', () => {
-      document.getElementById('pcard-' + c.value)
-               .classList.toggle('selected', c.checked);
-      updateUI();
-    });
-  });
-
-  // Acción masiva: aprobar o rechazar seleccionados
-  async function bulkAction(action) {
+  function bulkAction(action) {
     const sel = getSelected();
     if (!sel.length) return;
-    const label = action === 'approve' ? 'aprobar' : 'rechazar';
+    const label = action === 'approve' ? 'Aprobar' : 'Rechazar';
+    const s = sel.length !== 1 ? 's' : '';
     const destino = (action === 'approve' && AprobarModo.oculto())
       ? ' como DESACTIVADOS (no salen a la tienda)'
       : '';
-    if (!confirm(`¿${label.charAt(0).toUpperCase() + label.slice(1)} los ${sel.length} producto${sel.length !== 1 ? 's' : ''} seleccionado${sel.length !== 1 ? 's' : ''}${destino}?`)) return;
-
-    approveBtn.disabled = true;
-    rejectBtn.disabled  = true;
-
-    const body = new FormData();
-    body.append('csrfmiddlewaretoken', csrf);
-    body.append('action', action);
-    body.append('activar', AprobarModo.get());
-    sel.forEach(c => body.append('pks', c.value));
-
-    try {
-      const res  = await fetch('{% url "panel:pendientes_approve_all" %}', { method: 'POST', body });
-      const data = await res.json();
-      if (data.errors && data.errors.length) {
-        alert(`Procesados: ${data.approved}. Errores:\n${data.errors.join('\n')}`);
-      }
-      // Preservar filtros actuales, volver a página 1
-      const params = new URLSearchParams(window.location.search);
-      params.set('page', '1');
-      window.location.search = params.toString();
-    } catch(e) {
-      alert('Error de red. Intenta de nuevo.');
-      approveBtn.disabled = false;
-      rejectBtn.disabled  = false;
-      AprobarModo.paint();
-    }
+    if (!confirm(`¿${label} ${sel.length} producto${s} seleccionado${s}${destino}?`)) return;
+    enviarLote(action, sel.map(c => c.value));
   }
 
-  approveBtn.addEventListener('click', () => bulkAction('approve'));
-  rejectBtn.addEventListener('click',  () => bulkAction('reject'));
+  todos('.js-bulk-approve').forEach(b => b.addEventListener('click', () => bulkAction('approve')));
+  todos('.js-bulk-reject').forEach(b => b.addEventListener('click', () => bulkAction('reject')));
 })();
 </script>
 {% endblock %}

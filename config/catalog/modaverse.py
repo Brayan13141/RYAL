@@ -231,6 +231,31 @@ _TRADUCCION_EXACTA = {
     '沛纳海': 'Panerai',
     '潘多拉戒指': 'Anillos Pandora',
     '大牌牛仔裤': 'Jeans de marca',
+    # Vistas en producción el 2026-12-28 (高奢 = de lujo).
+    '热门运动服': 'Ropa deportiva',
+    '蒂芙尼首饰': 'Joyería Tiffany',
+    '蒂芙尼项链': 'Collares Tiffany',
+    'APM首饰': 'Joyería APM',
+    'APM戒指': 'Anillos APM',
+    '潘多拉项链': 'Collares Pandora',
+    '主题帽子': 'Gorra temática',
+    '高奢T恤': 'Playeras de lujo',
+    '高奢POLO': 'Polos de lujo',
+    '高奢卫衣系列': 'Sudaderas de lujo',
+    '高奢牛仔裤': 'Jeans de lujo',
+    'Adidas Boston 13代（带碳柱）': 'Adidas Boston 13 (varillas de carbono)',
+    'Adidas Evo SL (带碳板)': 'Adidas Evo SL (placa de carbono)',
+    'Adidas Evo SL 2代 (带碳板)': 'Adidas Evo SL 2 (placa de carbono)',
+    'Adidas Evo SL ATR(带防水，尼龙扭转片)': 'Adidas Evo SL ATR (impermeable)',
+    'Adidas Por4 (带全掌碳柱)': 'Adidas Por4 (varillas de carbono)',
+    'Adidas por5 (环形碳板 后跟电镀倒影)': 'Adidas Por5 (placa de carbono)',
+    'Adios Pro Evo 1(带全掌碳柱)': 'Adios Pro Evo 1 (varillas de carbono)',
+    'ASICS（亚瑟士）GEL-NYC': 'ASICS GEL-NYC',
+    'Nike Air Max 720 系列': 'Nike Air Max 720',
+    'Nike Shox TL 系列': 'Nike Shox TL',
+    'Skechers（斯凯奇）Go Walk': 'Skechers Go Walk',
+    'The North Face（北面）Glenclyffe Urban / Base Camp Voyager':
+        'The North Face Glenclyffe Urban / Base Camp Voyager',
 }
 
 _TRADUCCION_PATRON = [

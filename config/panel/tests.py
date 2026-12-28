@@ -1057,6 +1057,31 @@ class PendientesAprobarDesactivadoTests(TestCase):
         self.assertNotIn('id="aprobar-modo"', html)
 
 
+class PendientesBarraInferiorTests(TestCase):
+    """Al terminar de revisar la página se aprueba o rechaza ahí mismo, sin
+    volver a subir."""
+
+    setUp = PendientesAprobarDesactivadoTests.setUp
+    _pending = PendientesAprobarDesactivadoTests._pending
+
+    def _html(self, status='pending'):
+        return self.client.get(f'/panel/pendientes/?status={status}').content.decode()
+
+    def test_la_barra_de_abajo_va_despues_de_las_tarjetas(self):
+        p = self._pending('101')
+        html = self._html()
+        barra = html.index('id="sel-bar-abajo"')
+        self.assertGreater(barra, html.index(f'id="pcard-{p.pk}"'))
+        abajo = html[barra:]
+        for clase in ('js-check-all', 'js-bulk-approve', 'js-bulk-reject', 'js-approve-page', 'js-modo'):
+            self.assertIn(clase, abajo)
+
+    def test_no_sale_en_aprobados_ni_sin_pendientes(self):
+        self.assertNotIn('id="sel-bar-abajo"', self._html())
+        self._pending('102').approve()
+        self.assertNotIn('id="sel-bar-abajo"', self._html('approved'))
+
+
 class ResumenGlobalGraficoTests(TestCase):
     """La serie mensual de los dos frentes: tienda web contra negocio.
 
