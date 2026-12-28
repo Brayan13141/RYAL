@@ -1,0 +1,65 @@
+{# Filtro de categoría con buscador y grupos que se abren y cierran. Va dentro de un <form method="get" class="fbar">. Usa `parent_cats` (con subcategories precargadas) y `cat_filter`. #}
+{# Necesita js/ryal_texto.js y js/panel_filtro_categoria.js en la página. #}
+<style>
+  .catf { position: relative; }
+  .catf [hidden] { display: none !important; }
+  .catf-btn {
+    display: flex; align-items: center; gap: 8px; justify-content: space-between;
+    min-width: 180px; max-width: 260px; padding: 7px 11px;
+    background: var(--pb2); border: 1px solid var(--pl); border-radius: 6px;
+    color: #ccc; font-size: 13px; text-align: left; cursor: pointer;
+  }
+  .catf-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .catf-btn:hover, .catf-btn[aria-expanded="true"], .catf-btn.con-filtro { border-color: var(--pg); }
+  .catf-btn.con-filtro { color: var(--pg); }
+  .catf-panel {
+    position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+    width: 330px; max-width: calc(100vw - 32px); padding: 8px;
+    background: #111; border: 1px solid #333; border-radius: 8px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .6);
+  }
+  .catf-panel .catf-q { width: 100%; margin-bottom: 6px; }
+  .catf-lista { max-height: min(380px, 55vh); overflow-y: auto; overscroll-behavior: contain; }
+  .catf-op, .catf-grupo > summary {
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
+    background: none; border: 0; border-radius: 5px;
+    color: #ccc; font-size: 13px; text-align: left; cursor: pointer;
+  }
+  .catf-grupo > summary { list-style: none; font-weight: 600; color: #e5e5e5; }
+  .catf-grupo > summary::-webkit-details-marker { display: none; }
+  .catf-grupo > summary .bi { font-size: 11px; color: #888; transition: transform .15s; }
+  .catf-grupo[open] > summary .bi { transform: rotate(90deg); }
+  .catf-grupo .catf-op { padding-left: 28px; }
+  .catf-op:hover, .catf-grupo > summary:hover { background: #1c1c1c; }
+  .catf-op:focus-visible, .catf-grupo > summary:focus-visible { outline: 2px solid var(--pg); outline-offset: -2px; }
+  .catf-op.on { color: var(--pg); background: rgba(212, 175, 55, .12); }
+  .catf-n { margin-left: auto; font-size: 11px; font-weight: 400; color: #888; }
+  .catf-vacio { margin: 0; padding: 10px 8px; font-size: 12px; color: #888; }
+</style>
+<div class="catf js-catf">
+  <input type="hidden" name="cat" value="{{ cat_filter }}">
+  <button type="button" class="catf-btn{% if cat_filter %} con-filtro{% endif %}" aria-expanded="false" title="Filtrar por categoría">
+    <span class="catf-actual">{{ cat_filter|default:"Todas las categorías" }}</span>
+    <i class="bi bi-chevron-down"></i>
+  </button>
+  <div class="catf-panel" hidden>
+    <input type="search" class="catf-q" placeholder="Buscar categoría…" aria-label="Buscar categoría" autocomplete="off">
+    <div class="catf-lista">
+      <button type="button" class="catf-op js-todas{% if not cat_filter %} on{% endif %}" data-slug="">Todas las categorías</button>
+      {% for parent in parent_cats %}
+        {% if parent.subcategories.all %}
+        <details class="catf-grupo" data-nombre="{{ parent.name }}">
+          <summary><i class="bi bi-chevron-right"></i><span>{{ parent.name }}</span><span class="catf-n">{{ parent.subcategories.all|length }}</span></summary>
+          <button type="button" class="catf-op js-todo{% if cat_filter == parent.slug %} on{% endif %}" data-slug="{{ parent.slug }}" data-nombre="{{ parent.name }}">Todo {{ parent.name }}</button>
+          {% for sub in parent.subcategories.all %}
+          <button type="button" class="catf-op{% if cat_filter == sub.slug %} on{% endif %}" data-slug="{{ sub.slug }}" data-nombre="{{ sub.name }}">{{ sub.name }}{% if not sub.is_active %}<span class="catf-n">oculta</span>{% endif %}</button>
+          {% endfor %}
+        </details>
+        {% else %}
+        <button type="button" class="catf-op{% if cat_filter == parent.slug %} on{% endif %}" data-slug="{{ parent.slug }}" data-nombre="{{ parent.name }}">{{ parent.name }}</button>
+        {% endif %}
+      {% endfor %}
+      <p class="catf-vacio" hidden>Ninguna categoría coincide.</p>
+    </div>
+  </div>
+</div>

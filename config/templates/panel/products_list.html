@@ -1,4 +1,5 @@
 {% extends "panel/base_panel.html" %}
+{% load static %}
 {% block title %}Productos — Panel RYAL{% endblock %}
 {% block page_title %}Productos{% endblock %}
 
@@ -14,27 +15,7 @@
 <!-- ═══ FILTROS ═══════════════════════════════════════════════════════════════ -->
 <form method="get" id="filterForm" class="fbar" style="margin-bottom:10px;flex-wrap:wrap;gap:6px;">
   <input type="text" name="q" value="{{ q }}" placeholder="Nombre o SKU…" style="flex:1;min-width:140px;max-width:240px;">
-  <select name="cat" style="min-width:170px;">
-    <option value="">Todas las categorías</option>
-    {% for parent in parent_cats %}
-      {% if parent.subcategories.all %}
-        <optgroup label="{{ parent.name }}">
-          <option value="{{ parent.slug }}" {% if cat_filter == parent.slug %}selected{% endif %}>
-            — Todo {{ parent.name }}
-          </option>
-          {% for sub in parent.subcategories.all %}
-            <option value="{{ sub.slug }}" {% if cat_filter == sub.slug %}selected{% endif %}>
-              &nbsp;&nbsp;{{ sub.name }}
-            </option>
-          {% endfor %}
-        </optgroup>
-      {% else %}
-        <option value="{{ parent.slug }}" {% if cat_filter == parent.slug %}selected{% endif %}>
-          {{ parent.name }}
-        </option>
-      {% endif %}
-    {% endfor %}
-  </select>
+  {% include "panel/_filtro_categoria.html" %}
   <select name="active">
     <option value="">Activos e inactivos</option>
     <option value="1" {% if active_filter == '1' %}selected{% endif %}>Solo activos</option>
@@ -320,6 +301,8 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/ryal_texto.js' %}?v=20261202"></script>
+<script src="{% static 'js/panel_filtro_categoria.js' %}?v=1"></script>
 <script>
 const CSRF        = '{{ csrf_token }}';
 const TOTAL_COUNT = {{ total_count }};
