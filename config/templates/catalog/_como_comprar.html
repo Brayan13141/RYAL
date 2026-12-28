@@ -1,0 +1,35 @@
+{% load static %}
+{# Ventana «Cómo comprar». Se abre sola solo en las páginas de la tienda (data-auto). #}
+{# El video se regraba con herramientas/grabar_como_comprar.py, que da los data-inicio. #}
+<div class="modal fade cc-modal" id="comoComprarModal" tabindex="-1" aria-labelledby="comoComprarTitulo" aria-hidden="true"
+     data-auto="{% if request.resolver_match.namespace == 'catalog' and request.resolver_match.url_name not in 'nosotros terminos privacidad' %}1{% else %}0{% endif %}">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title font-heading" id="comoComprarTitulo">Cómo comprar en RYAL</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="cc-cuerpo">
+          <video class="cc-video" id="comoComprarVideo" width="540" height="970" muted loop playsinline preload="none"
+                 data-src="{% static 'video/como-comprar.mp4' %}?v=1" data-poster="{% static 'img/como-comprar.jpg' %}?v=1"
+                 aria-label="Ejemplo de un pedido en la tienda, paso a paso"></video>
+          <div>
+            <ol class="cc-pasos" id="comoComprarPasos">
+              <li data-paso="1" data-inicio="0"><button type="button">Elige tu producto</button></li>
+              <li data-paso="2" data-inicio="2.7"><button type="button">Escoge color, talla y cantidad</button></li>
+              <li data-paso="3" data-inicio="8.1"><button type="button">Abre tu carrito</button></li>
+              <li data-paso="4" data-inicio="10.7"><button type="button">Pon tu nombre y teléfono (sin cuenta)</button></li>
+              <li data-paso="5" data-inicio="15.3"><button type="button">Manda tu código por WhatsApp y cierra el pago con tu asesor</button></li>
+            </ol>
+            <p class="cc-nota"><strong>La página no te cobra nada.</strong> Algunas categorías piden un mínimo de piezas.</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <label class="cc-no-mostrar"><input type="checkbox" id="comoComprarNoMostrar"> No mostrar otra vez</label>
+        <a href="{% url 'catalog:hub' %}" class="btn btn-gold px-4 py-2">Ver catálogo</a>
+      </div>
+    </div>
+  </div>
+</div>

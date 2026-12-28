@@ -1,6 +1,8 @@
 import json
+import re
 import uuid
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,7 +16,7 @@ from django_ratelimit.decorators import ratelimit
 from core.ratelimit import client_ip as _client_ip
 
 from negocio.phone import normalize_telefono, telefono_mx_10
-from catalog.models import Product, ProductImage
+from catalog.models import Product, ProductImage, SiteConfig
 from .models import Order, OrderItem, SavedCartItem
 from .notifications import notify_new_order_async
 from .minimos import faltantes, lineas_de_carrito
@@ -521,9 +523,29 @@ def checkout_confirm(request):
     return redirect('orders:confirmation', token=order.tracking_token)
 
 
+def _whatsapp_url_pedido(order):
+    """Enlace de WhatsApp con el código del pedido ya escrito; '' si no aplica."""
+    # El bot manda este mismo enlace al avisar que el pedido avanzó: ahí ya no
+    # hay nada que cerrar.
+    if order.status != 'pending':
+        return ''
+    # En el panel el número es texto libre. Sin la lada 52, wa.me abre otro
+    # número; el valor de fábrica (521XXXXXXXXXX) se queda en 3 dígitos.
+    numero = re.sub(r'\D', '', SiteConfig.get().whatsapp)
+    if len(numero) == 10:
+        numero = f'52{numero}'
+    if len(numero) not in (12, 13):
+        return ''
+    texto = f'Hola, acabo de hacer mi pedido en la página. Mi código es {order.order_code}'
+    return f'https://wa.me/{numero}?text={quote(texto)}'
+
+
 def order_confirmation(request, token):
     order = get_object_or_404(Order, tracking_token=token)
-    return render(request, 'orders/confirmation.html', {'order': order})
+    return render(request, 'orders/confirmation.html', {
+        'order': order,
+        'whatsapp_url': _whatsapp_url_pedido(order),
+    })
 
 
 @login_required

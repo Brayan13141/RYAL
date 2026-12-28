@@ -39,8 +39,19 @@
           </button>
         </div>
         <p class="mt-2 mb-0 small" style="color:var(--ink);">
+          {% if whatsapp_url %}
+          Mándale este código a tu asesor para cerrar tu pedido. La página no te cobró nada.
+          {% else %}
           Comparte este código con tu asesor para dar seguimiento a tu pedido.
+          {% endif %}
         </p>
+        {% if whatsapp_url %}
+        <a href="{{ whatsapp_url }}" id="waOrderBtn" target="_blank" rel="noopener"
+           class="btn btn-gold w-100 py-3 mt-3"
+           onclick="if(window.fbq){fbq('track', 'Contact');}">
+          <i class="bi bi-whatsapp"></i> Enviar mi código por WhatsApp
+        </a>
+        {% endif %}
         {% if order.tracking_url %}
         <a href="{{ order.tracking_url }}" target="_blank" rel="noopener noreferrer"
            class="btn btn-sm mt-3"

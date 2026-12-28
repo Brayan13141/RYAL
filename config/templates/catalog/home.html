@@ -194,7 +194,7 @@
 <section class="py-5" style="background-color: #050505; border-top: 1px solid var(--ryal-border); border-bottom: 1px solid var(--ryal-border);">
   <div class="container">
     <div class="row align-items-center justify-content-between">
-      <div class="col-md-7 col-lg-8 mb-3 mb-md-0">
+      <div class="col-md-5 col-lg-6 mb-3 mb-md-0">
         <h3 class="font-heading display-6 text-white mb-2 fw-normal"
             style="font-size: clamp(1.6rem, 4vw, 2.4rem);">
           ¿Tienes dudas? Escríbenos.
@@ -203,10 +203,15 @@
           Atención personalizada por WhatsApp. Te respondemos en minutos.
         </p>
       </div>
-      <div class="col-md-5 col-lg-4 text-md-end">
+      <div class="col-md-7 col-lg-6 d-grid d-lg-flex gap-2 justify-content-lg-end">
+        <button type="button" data-como-comprar
+                class="btn btn-outline-gold px-4 py-3 d-inline-flex align-items-center justify-content-center gap-2"
+                style="font-size: 0.85rem;">
+          <i class="bi bi-play-circle fs-5"></i> Ver cómo comprar
+        </button>
         <a href="https://wa.me/{{ site_config.whatsapp }}?text=Hola%2C%20quiero%20información%20sobre%20sus%20productos"
            target="_blank" rel="noopener"
-           class="btn btn-gold px-4 py-3 d-inline-flex align-items-center gap-2"
+           class="btn btn-gold px-4 py-3 d-inline-flex align-items-center justify-content-center gap-2"
            style="font-size: 0.85rem;"
            onclick="if(window.fbq){fbq('track', 'Contact');}">
           <i class="bi bi-whatsapp fs-5"></i> Abrir WhatsApp

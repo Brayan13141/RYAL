@@ -44,7 +44,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Outfit:wght@300;400;500;600&family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <!-- Estilos base del proyecto (si existen) -->
-  <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=3">
 
   <!-- Estilos personalizados para la nueva identidad premium -->
   <style>
@@ -513,7 +513,7 @@
       position: fixed;
       bottom: 2rem;
       right: 2rem;
-      z-index: 1050;
+      z-index: 1035;  /* debajo del carrito (1040/1045): tapaba «Proceder al checkout» */
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -556,6 +556,11 @@
       border: none;
       transition: transform 0.3s ease, box-shadow 0.3s ease;
       flex-shrink: 0;
+    }
+    /* En celular los globos ocultos dejaban una zona invisible que se tragaba los toques. */
+    @media (hover: none) {
+      .wa-wrap { pointer-events: none; }
+      .wa-btn { pointer-events: auto; }
     }
     .wa-btn:hover { transform: scale(1.08); box-shadow: 0 12px 35px rgba(0,0,0,0.6), 0 0 0 4px rgba(212,175,55,.5); }
     .wa-btn i { font-size: 1.8rem; pointer-events: none; }
@@ -657,6 +662,9 @@
           <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.url_name == 'nosotros' %}active{% endif %}"
                href="{% url 'catalog:nosotros' %}">Nosotros</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" role="button" data-como-comprar>Cómo comprar</a>
           </li>
           <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.url_name == 'order_track' %}active{% endif %}"
@@ -801,6 +809,7 @@
           <h6>Info</h6>
           <ul class="list-unstyled">
             <li><a href="{% url 'catalog:nosotros' %}">Nosotros</a></li>
+            <li><a href="#" role="button" data-como-comprar>Cómo comprar</a></li>
             <li><a href="{% url 'orders:order_track' %}">Rastrear pedido</a></li>
             <li><a href="{% url 'catalog:terminos' %}">Términos y Condiciones</a></li>
             <li><a href="{% url 'catalog:privacidad' %}">Privacidad</a></li>
@@ -900,6 +909,8 @@
   <!-- showToast() (ui.js) escribe aquí; sin este elemento los avisos se pierden en silencio -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  {% include "catalog/_como_comprar.html" %}
+
 
   <!-- ═══════════════════════════════════════════
        SCRIPTS
@@ -933,6 +944,7 @@
   <!-- Scripts propios del proyecto -->
   <script src="{% static 'js/cart.js' %}?v=5"></script>
   <script src="{% static 'js/ui.js' %}"></script>
+  <script src="{% static 'js/como_comprar.js' %}?v=1"></script>
 
   <!-- Rotación automática de imágenes en cards -->
   <script>
@@ -967,17 +979,22 @@
     })();
   </script>
 
-  <!-- Restore scroll position on form submit -->
+  <!-- Conserva la posición al enviar un formulario, solo si se vuelve a la misma página:
+       al confirmar un pedido, la confirmación debe abrir arriba, en el código. -->
   <script>
     document.addEventListener('submit', function() {
       sessionStorage.setItem('scrollPosition', window.scrollY);
+      sessionStorage.setItem('scrollPath', window.location.pathname);
     });
 
     document.addEventListener('DOMContentLoaded', function() {
       var scrollPos = sessionStorage.getItem('scrollPosition');
       if (scrollPos) {
-        window.scrollTo(0, parseInt(scrollPos, 10));
+        if (sessionStorage.getItem('scrollPath') === window.location.pathname) {
+          window.scrollTo(0, parseInt(scrollPos, 10));
+        }
         sessionStorage.removeItem('scrollPosition');
+        sessionStorage.removeItem('scrollPath');
       }
     });
   </script>
