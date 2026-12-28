@@ -113,6 +113,33 @@ class Lote(models.Model):
         return self.referencia
 
 
+class BorradorPedido(models.Model):
+    """Lo que se le quiere pedir al proveedor, antes de saber qué llegará. No es mercancía: no
+    cuenta como «en camino». Al crear su lote queda ligado a él y ya no se edita."""
+    via = models.CharField(max_length=10, choices=VIA_CHOICES)
+    referencia = models.CharField(max_length=80)
+    flete_por_par = models.CharField(max_length=20, blank=True)  # tal como se escribió
+    # [{'tipo_id': base, 'color_id', 'cantidades': {mx: n}, 'precio_proveedor': str}]
+    lineas = models.JSONField()
+    lote = models.OneToOneField(
+        Lote, null=True, blank=True, on_delete=models.SET_NULL, related_name='borrador')
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='+')
+    creado_at = models.DateTimeField(auto_now_add=True)
+    actualizado_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-actualizado_at']
+
+    def __str__(self):
+        return self.referencia
+
+    @property
+    def total_pares(self):
+        return sum(n for l in self.lineas for n in l['cantidades'].values())
+
+
 # (de, a) -> orígenes permitidos (None = cualquiera)
 TRANSICIONES = {
     ('por_recibir', 'en_stock'): {'origenes': None},  # recibir

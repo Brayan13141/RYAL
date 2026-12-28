@@ -31,6 +31,11 @@ class Fila:
     vendidos: int
     por_ritmo: int
     sugerido: int
+    pedir: int | None = None  # lo que sale en la celda: lo sugerido, o lo del borrador
+
+    def __post_init__(self):
+        if self.pedir is None:
+            self.pedir = self.sugerido
 
 
 @dataclass

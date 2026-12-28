@@ -308,6 +308,8 @@ class ResurtidoVistaTests(LotesVistaBase):
         self.assertContains(r, 'class="inv-filtro-carril"', count=3)  # la vía es un selector
         self.assertContains(r, 'js/ryal_texto.js')
         self.assertContains(r, 'js/inventario_stock.js')
+        self.assertContains(r, 'id="res-pdf"')
+        self.assertContains(r, reverse('inventario:resurtido_pdf'))
 
     def test_precio_de_otra_via_lleva_leyenda(self):
         self.lote_vendido(via='maritimo', precio='300')
@@ -399,6 +401,20 @@ class PedidoProveedorTests(LotesVistaBase):
         self.assertTrue(textos)
         self.assertFalse([t for t in textos if b'$' in t or b'360' in t], textos)
 
+    def test_pdf_sin_la_marca(self):
+        import re
+        from inventario.reportes_stock import ORO, ORO_OSCURO
+        pdf = pdf_pedido_proveedor(self.lote())
+        textos = b' '.join(re.findall(rb'\((.*?)\) Tj', pdf)).lower()
+        self.assertIn(b'pedido', textos)
+        self.assertIn('Resurtido aéreo'.encode('latin-1').lower().replace(b'\xe9', b'\\351'), textos)
+        self.assertNotIn(b'ryal', textos)
+        self.assertNotIn(b'sneackers', textos)
+        self.assertNotIn(b'/Subtype /Image', pdf)  # sin fotos, la única imagen sería el logo
+        for color in (ORO, ORO_OSCURO):
+            rgb = ' '.join(f'{x:.6f}'.rstrip('0').lstrip('0') for x in color.rgb()).encode()
+            self.assertNotIn(rgb + b' rg', pdf)
+
     def test_anulados_no_salen(self):
         lote = self.lote()
         par = lote.pares.filter(talla=self.t26).first()
@@ -429,3 +445,203 @@ class PedidoProveedorTests(LotesVistaBase):
         lote = self.lote()
         r = self.client.get(reverse('inventario:lote_detalle', args=[lote.pk]))
         self.assertContains(r, reverse('inventario:lote_pedido_proveedor', args=[lote.pk]))
+
+
+class PedidoBorradorTests(LotesVistaBase):
+    """El PDF desde Resurtido: es el borrador, va antes que el lote."""
+
+    def post(self, lineas=None, **kw):
+        datos = {'referencia': 'Pedido enero', 'lineas': lineas if lineas is not None else [
+            {'tipo_id': str(self.base.pk), 'color_id': str(self.color.pk),
+             'cantidades': {'26': 2, '27': 3}}]}
+        datos.update(kw)
+        return self.client.post(reverse('inventario:resurtido_pdf'), {'datos': json.dumps(datos)})
+
+    def test_pdf_sin_crear_lote_ni_variantes(self):
+        variantes = TipoArticulo.objects.count()
+        r = self.post()
+        self.assertEqual(r.status_code, 200, r.content[:200])
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        for texto in (b'Jordan 4', b'MX 26', b'MX 27', b'Total: 5 pares', b'Pedido enero'):
+            self.assertIn(texto, r.content)
+        self.assertEqual((Lote.objects.count(), Par.objects.count()), (0, 0))
+        self.assertEqual(TipoArticulo.objects.count(), variantes)
+
+    def test_sin_cantidades_explica(self):
+        r = self.post(lineas=[])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('nada que pedir', r.content.decode())
+
+    def test_datos_invalidos_no_son_500(self):
+        linea = {'tipo_id': self.base.pk, 'color_id': self.color.pk}
+        for lineas in ('x', [1], [{}], [{**linea, 'cantidades': {'99': 1}}],
+                       [{**linea, 'cantidades': {'26': -1}}], [{**linea, 'cantidades': {'26': 501}}],
+                       [{**linea, 'cantidades': {'26': '2'}}],
+                       [{**linea, 'tipo_id': 999999, 'cantidades': {'26': 1}}]):
+            self.assertEqual(self.post(lineas=lineas).status_code, 400, lineas)
+        for crudo in ('', 'no json', '[]'):
+            r = self.client.post(reverse('inventario:resurtido_pdf'), {'datos': crudo})
+            self.assertEqual(r.status_code, 400, crudo)
+
+    def test_solo_staff_y_solo_post(self):
+        self.assertEqual(self.client.get(reverse('inventario:resurtido_pdf')).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.post().status_code, 302)
+
+
+class BorradoresTests(LotesVistaBase):
+    """Guardar el pedido es opcional; se reabre con lo guardado y al final se vuelve lote."""
+
+    def linea(self, cantidades=None, precio='360', **kw):
+        return {'tipo_id': str(self.base.pk), 'color_id': str(self.color.pk),
+                'cantidades': cantidades or {'26': 2, '27': 3}, 'precio_proveedor': precio, **kw}
+
+    def guardar(self, **kw):
+        datos = {'via': 'aereo', 'referencia': 'Enero', 'flete_por_par': '250',
+                 'lineas': [self.linea()]}
+        datos.update(kw)
+        return self.client.post(reverse('inventario:borrador_guardar'), json.dumps(datos),
+                                content_type='application/json')
+
+    def borrador(self, **kw):
+        from inventario.models import BorradorPedido
+        r = self.guardar(**kw)
+        self.assertEqual(r.status_code, 200, r.content)
+        return BorradorPedido.objects.get(pk=r.json()['id'])
+
+    def abrir(self, b):
+        return self.client.get(reverse('inventario:resurtido'), {'borrador': b.pk})
+
+    def alta(self, b, **kw):
+        return self.post_alta(borrador_id=b.pk, lineas=[self.linea()], **kw)
+
+    def test_guardar_no_crea_lote_y_se_lista(self):
+        b = self.borrador()
+        self.assertEqual((b.total_pares, Lote.objects.count(), Par.objects.count()), (5, 0, 0))
+        r = self.client.get(reverse('inventario:resurtido'))
+        self.assertContains(r, f'?borrador={b.pk}')
+        self.assertContains(r, '5 pares')
+
+    def test_descargar_pdf_no_guarda_borrador(self):
+        from inventario.models import BorradorPedido
+        r = self.client.post(reverse('inventario:resurtido_pdf'), {'datos': json.dumps(
+            {'referencia': 'x', 'lineas': [self.linea()]})})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(BorradorPedido.objects.count(), 0)
+
+    def test_reabrir_trae_cantidades_precio_y_flete_aunque_hoy_no_se_sugiera(self):
+        r = self.abrir(self.borrador(lineas=[self.linea(precio='355.50')]))
+        self.assertEqual(r.status_code, 200)
+        [t] = r.context['tablas']
+        self.assertEqual([c['f'].pedir for c in t['filas'][0]['celdas']], [2, 3])
+        self.assertContains(r, 'value="355.50"')
+        self.assertContains(r, 'value="250"')
+        self.assertContains(r, 'Guardar cambios')
+
+    def test_reabrir_pone_en_cero_lo_que_no_se_pidio_y_conserva_la_sugerencia(self):
+        from inventario.models import TallaCalzado
+        from inventario.services.lotes import crear_lote
+        t26 = TallaCalzado.objects.get(mx_cm=Decimal('26'))
+        lote = crear_lote(via='aereo', origen='manual', usuario=self.staff, referencia='L', lineas=[{
+            'tipo': self.var_a, 'color': self.color, 'talla': t26, 'cantidad': 1,
+            'precio_proveedor': Decimal('360')}])
+        par = lote.pares.get()
+        par.transicionar('en_stock', usuario=self.staff, origen='escaner')
+        par.transicionar('vendido', usuario=self.staff, origen='escaner')
+        r = self.abrir(self.borrador(lineas=[self.linea({'27': 4})]))
+        [t] = r.context['tablas']
+        c26, c27 = [c['f'] for c in t['filas'][0]['celdas']]
+        self.assertEqual((c26.pedir, c27.pedir, t['total']), (0, 4, 4))
+        self.assertGreater(c26.sugerido, 0)
+
+    def test_guardar_cambios_actualiza_el_mismo(self):
+        from inventario.models import BorradorPedido
+        b = self.borrador()
+        b2 = self.borrador(borrador_id=str(b.pk), lineas=[self.linea({'26': 1})])
+        self.assertEqual((b2.pk, b2.total_pares, BorradorPedido.objects.count()), (b.pk, 1, 1))
+
+    def test_varios_borradores_con_nombres_distintos(self):
+        from inventario.models import BorradorPedido
+        largo = 'x' * 80
+        bs = [self.borrador() for _ in range(3)] + [self.borrador(referencia=largo) for _ in range(2)]
+        self.assertEqual([b.referencia for b in bs],
+                         ['Enero', 'Enero (2)', 'Enero (3)', largo, 'x' * 76 + ' (2)'])
+        r = self.client.get(reverse('inventario:resurtido'))
+        self.assertEqual(r.context['borradores'].count(), 5)
+        # Guardar cambios no renombra, y cerrar uno deja abiertos los demás.
+        self.assertEqual(self.borrador(borrador_id=bs[0].pk).referencia, 'Enero')
+        self.alta(bs[1])
+        self.assertEqual(BorradorPedido.objects.filter(lote__isnull=True).count(), 4)
+
+    def test_guardar_como_nuevo_solo_dentro_de_un_borrador(self):
+        self.assertContains(self.abrir(self.borrador()), 'id="res-guardar-nuevo"')
+        self.assertNotContains(self.client.get(reverse('inventario:resurtido')), 'res-guardar-nuevo"')
+
+    def test_sin_precio_se_puede_guardar(self):
+        self.assertEqual(self.abrir(self.borrador(lineas=[self.linea(precio=None)])).status_code, 200)
+
+    def test_crear_el_lote_cierra_el_borrador_y_no_se_repite(self):
+        b = self.borrador()
+        r = self.alta(b)
+        self.assertEqual(r.status_code, 200, r.content)
+        b.refresh_from_db()
+        self.assertEqual(b.lote_id, r.json()['lote_id'])
+        r = self.alta(b)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(f'lote #{b.lote_id}', r.json()['error'])
+        self.assertEqual(Lote.objects.count(), 1)
+        self.assertRedirects(self.abrir(b), reverse('inventario:lote_detalle', args=[b.lote_id]))
+        self.assertEqual(self.guardar(borrador_id=b.pk).status_code, 400)
+
+    def test_si_el_lote_falla_el_borrador_sigue_abierto(self):
+        b = self.borrador()
+        r = self.post_alta(borrador_id=b.pk, lineas=[self.linea(precio=None)])
+        self.assertEqual(r.status_code, 400)
+        b.refresh_from_db()
+        self.assertIsNone(b.lote_id)
+
+    def test_borrador_no_cuenta_como_en_camino(self):
+        self.borrador()
+        self.assertEqual(sugerencias('aereo'), [])
+
+    def test_pdf_del_borrador_guardado(self):
+        r = self.client.get(reverse('inventario:borrador_pdf', args=[self.borrador().pk]))
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        self.assertIn(b'Total: 5 pares', r.content)
+        self.assertNotIn(b'360', b''.join(__import__('re').findall(rb'\((.*?)\) Tj', r.content)))
+
+    def test_borrar_solo_los_abiertos(self):
+        from inventario.models import BorradorPedido
+        b, c = self.borrador(), self.borrador(referencia='Otro')
+        self.alta(c)
+        for x in (b, c):
+            url = reverse('inventario:borrador_borrar', args=[x.pk])
+            self.assertEqual(self.client.get(url).status_code, 405)
+            self.client.post(url)
+        self.assertEqual(list(BorradorPedido.objects.values_list('pk', flat=True)), [c.pk])
+
+    def test_color_borrado_avisa_y_no_truena(self):
+        from inventario.models import Color
+        gris = Color.objects.create(nombre='gris b')
+        b = self.borrador(lineas=[self.linea(), self.linea({'26': 1}, color_id=str(gris.pk))])
+        gris.delete()
+        r = self.abrir(b)
+        self.assertEqual((r.status_code, r.context['perdidos']), (200, 1))
+        self.assertEqual(self.client.get(
+            reverse('inventario:borrador_pdf', args=[b.pk])).status_code, 400)
+
+    def test_entradas_invalidas(self):
+        for kw in ({'via': 'x'}, {'lineas': []}, {'lineas': [self.linea({'26': 501})]},
+                   {'flete_por_par': 'abc'}, {'borrador_id': 'abc'},
+                   {'lineas': [self.linea(tipo_id=self.var_a.pk)]}):
+            self.assertEqual(self.guardar(**kw).status_code, 400, kw)
+        for malo in ('abc', '999999'):
+            r = self.client.get(reverse('inventario:resurtido'), {'borrador': malo})
+            self.assertEqual(r.status_code, 404)
+
+    def test_solo_staff(self):
+        b = self.borrador()
+        self.client.logout()
+        self.assertEqual(self.guardar().status_code, 302)
+        self.assertEqual(self.client.get(
+            reverse('inventario:borrador_pdf', args=[b.pk])).status_code, 302)

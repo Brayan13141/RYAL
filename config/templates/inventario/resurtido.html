@@ -6,7 +6,7 @@
 <div class="inv-head">
   <div>
     <h1 class="inv-title">Resurtido</h1>
-    <p class="inv-sub">Lo que conviene volver a pedir, por modelo, color y talla MX. Cada celda trae cuántos pedir y cuántos hay. Ajusta y crea el lote; el PDF para el proveedor se descarga desde el lote.</p>
+    <p class="inv-sub">Lo que conviene volver a pedir, por modelo, color y talla MX. Cada celda trae cuántos pedir y cuántos hay. Ajusta y descarga el PDF para tu proveedor; si quieres, guarda el borrador. Cuando sepas qué va a llegar, crea el lote.</p>
   </div>
 </div>
 
@@ -21,6 +21,32 @@
   </div>
 </details>
 
+{% if borradores %}
+<div class="inv-panel inv-panel-pad mb-3">
+  <h2 class="inv-h3 mt-0 mb-1">Borradores</h2>
+  <p class="small inv-muted mb-2">No cuentan como «en camino» hasta que creas el lote.</p>
+  {% for b in borradores %}
+  <div class="res-borrador">
+    <div class="flex-grow-1">
+      <a href="?borrador={{ b.pk }}">{{ b.referencia }}</a>
+      <div class="small inv-muted"><i class="bi {{ b.via|via_icono }}"></i> {{ b.get_via_display }} · {{ b.total_pares }} par{{ b.total_pares|pluralize:",es" }} · {{ b.actualizado_at|date:"d/m/Y H:i" }}</div>
+    </div>
+    <a class="inv-btn-ghost" href="?borrador={{ b.pk }}">Abrir</a>
+    <a class="inv-btn-ghost" href="{% url 'inventario:borrador_pdf' b.pk %}" target="_blank">PDF</a>
+    <form method="post" action="{% url 'inventario:borrador_borrar' b.pk %}" class="js-borrar" data-nombre="{{ b.referencia }}">{% csrf_token %}<button class="inv-btn-danger" type="submit">Borrar</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if borrador %}
+<div class="inv-alert inv-alert-info">
+  <i class="bi bi-pencil-square"></i>
+  <div>Estás en el borrador <b>{{ borrador.referencia }}</b>, vía {{ via|via_nombre }}. Las cantidades son las que guardaste; toca una talla para ver lo que se sugiere hoy.
+    {% if perdidos %}<br>{{ perdidos }} par{{ perdidos|pluralize:",es" }} del borrador ya no se pueden mostrar: su modelo, color o talla fue borrado.{% endif %}
+    <br><a href="{% url 'inventario:resurtido' %}?via={{ via }}">Volver a las sugerencias</a> para empezar otro pedido.</div>
+</div>
+{% else %}
 <form method="get" class="inv-panel inv-panel-pad mb-3 d-flex flex-wrap gap-3 align-items-end">
   <div>
     <label class="form-label" for="f-via">Vía</label>
@@ -33,6 +59,7 @@
   {% endif %}
   <noscript><button class="btn-g" type="submit">Ver</button></noscript>
 </form>
+{% endif %}
 
 {% if error %}
 <div class="inv-alert inv-alert-bad">{{ error }}</div>
@@ -104,7 +131,7 @@
           {% for f in t.filas %}
           <tr class="js-fila" data-color="{{ f.clave_color }}" data-color-id="{{ f.color.pk }}">
             <td>{{ f.color.nombre|capfirst }}</td>
-            {% for c in f.celdas %}{% if c.f %}<td data-talla="{{ c.clave }}" data-hay="{{ c.f.en_stock }}" data-camino="{{ c.f.por_recibir }}" data-vendidos="{{ c.f.vendidos }}" data-ritmo="{{ c.f.por_ritmo }}"><span class="inv-cell res-celda"><input type="number" class="res-cant" inputmode="numeric" min="0" max="{{ max_por_talla }}" step="1" value="{{ c.f.sugerido }}" aria-label="Pedir {{ t.base.nombre }} {{ f.color.nombre }} talla {{ c.clave }}"><i>hay {{ c.f.en_stock }}</i></span></td>{% else %}<td data-talla="{{ c.clave }}"><span class="inv-cell h0">·</span></td>{% endif %}{% endfor %}
+            {% for c in f.celdas %}{% if c.f %}<td data-talla="{{ c.clave }}" data-hay="{{ c.f.en_stock }}" data-camino="{{ c.f.por_recibir }}" data-vendidos="{{ c.f.vendidos }}" data-ritmo="{{ c.f.por_ritmo }}" data-sugerido="{{ c.f.sugerido }}"><span class="inv-cell res-celda"><input type="number" class="res-cant" inputmode="numeric" min="0" max="{{ max_por_talla }}" step="1" value="{{ c.f.pedir }}" aria-label="Pedir {{ t.base.nombre }} {{ f.color.nombre }} talla {{ c.clave }}"><i>hay {{ c.f.en_stock }}</i></span></td>{% else %}<td data-talla="{{ c.clave }}"><span class="inv-cell h0">·</span></td>{% endif %}{% endfor %}
             <td class="tot"><b class="js-fila-tot">{{ f.total }}</b></td>
           </tr>
           {% endfor %}
@@ -138,8 +165,16 @@
     <b id="res-pares">0</b>pares · costo estimado $<span id="res-costo">0</span>
     <div id="res-ocultos" class="small" hidden></div>
   </div>
-  <button id="res-crear" class="btn-g" type="button" data-via="{{ via }}" data-url="{% url 'inventario:alta_manual' %}" data-csrf="{{ csrf_token }}"><i class="bi bi-box-seam"></i> Crear lote con esto</button>
+  <div class="d-flex flex-wrap gap-2">
+  <button id="res-pdf" class="inv-btn-ghost" type="button" title="Foto, tallas MX y EU y cantidades, sin precios. No crea el lote."><i class="bi bi-file-earmark-pdf"></i> Descargar PDF</button>
+  <button id="res-guardar" class="inv-btn-ghost" type="button" data-url="{% url 'inventario:borrador_guardar' %}" title="Guarda estas cantidades para seguir después. No crea el lote."><i class="bi bi-save"></i> {% if borrador %}Guardar cambios{% else %}Guardar borrador{% endif %}</button>
+  {% if borrador %}<button id="res-guardar-nuevo" class="inv-btn-ghost" type="button" title="Guarda estas cantidades en otro borrador y deja este como estaba."><i class="bi bi-files"></i> Guardar como nuevo</button>{% endif %}
+  <button id="res-crear" class="btn-g" type="button" data-via="{{ via }}" data-borrador="{{ borrador.pk|default_if_none:'' }}" data-url="{% url 'inventario:alta_manual' %}" data-csrf="{{ csrf_token }}"><i class="bi bi-box-seam"></i> Crear lote con esto</button>
+  </div>
 </div>
+<form id="res-pdf-form" method="post" action="{% url 'inventario:resurtido_pdf' %}" target="_blank" hidden>
+  {% csrf_token %}<input type="hidden" name="datos">
+</form>
 {% endif %}
 {% endblock %}
 
@@ -157,6 +192,8 @@
   .res-cant:focus { outline: 0; border-bottom: 1px solid var(--inv-gold); }
   .res-celda.h0 .res-cant { color: var(--inv-mute); }
   .is-activa .res-celda { box-shadow: 0 0 0 1px var(--inv-gold); }
+  .res-borrador { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--inv-line); }
+  .res-borrador > .flex-grow-1 { min-width: 180px; }
   .res-detalle { margin: 10px 0 0; }
 </style>
 {% endblock %}
@@ -164,5 +201,5 @@
 {% block extra_js %}
 <script src="{% static 'js/ryal_texto.js' %}?v=20261202"></script>
 <script src="{% static 'js/inventario_stock.js' %}?v=20261228"></script>
-<script src="{% static 'js/inventario_resurtido.js' %}?v=20261228"></script>
+<script src="{% static 'js/inventario_resurtido.js' %}?v=20261228b"></script>
 {% endblock %}

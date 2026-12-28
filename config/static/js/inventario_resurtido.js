@@ -54,6 +54,17 @@
     return;
   }
 
+  // Borrar un borrador se confirma (también cuando no hay nada que sugerir).
+  document.addEventListener('submit', function (e) {
+    if (!e.target.matches('.js-borrar')) return;
+    e.preventDefault();
+    var msg = 'Se borra «' + e.target.dataset.nombre + '». No se puede deshacer.';
+    var p = typeof window.ryalConfirm === 'function'
+      ? window.ryalConfirm({ title: 'Borrar borrador', msg: msg, okLabel: 'Borrar', danger: true })
+      : Promise.resolve(window.confirm(msg));
+    p.then(function (ok) { if (ok) e.target.submit(); });
+  });
+
   var btn = document.getElementById('res-crear');
   if (!btn) return;
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -135,8 +146,8 @@
     id('res-costo').textContent = r.costo.toLocaleString('es-MX', { maximumFractionDigits: 2 });
     id('res-ocultos').hidden = !r.ocultos;
     id('res-ocultos').textContent = r.ocultos === 1
-      ? '1 oculto por el filtro, también va en el lote'
-      : r.ocultos + ' ocultos por el filtro, también van en el lote';
+      ? '1 oculto por el filtro, también va en el pedido'
+      : r.ocultos + ' ocultos por el filtro, también van en el pedido';
   }
 
   function aplicar() {
@@ -259,7 +270,7 @@
     $$('td.is-activa').forEach(function (td) { td.classList.remove('is-activa'); });
     c.td.classList.add('is-activa');
     c.card.querySelector('.res-detalle').textContent = c.fila.cells[0].textContent.trim() + ' ' + c.talla +
-      ': hay ' + d.hay + ' · en camino ' + d.camino + ' · vendidos ' + d.vendidos + ' · por ritmo ' + d.ritmo;
+      ': hay ' + d.hay + ' · en camino ' + d.camino + ' · vendidos ' + d.vendidos + ' · por ritmo ' + d.ritmo + ' · sugerido ' + d.sugerido;
   });
 
   // Tocar «hay N» también enfoca la cantidad.
@@ -281,6 +292,19 @@
     if (msg) errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
+  // El PDF es el borrador del pedido: sale de lo que hay en pantalla, sin crear el lote y sin
+  // pedir los precios (no los lleva). Va en un formulario normal para que abra en otra pestaña.
+  id('res-pdf').addEventListener('click', function () {
+    var lineas = armar(celdas).lineas;
+    if (!lineas.length) { error('No hay nada que pedir: todas las cantidades están en cero.'); return; }
+    error('');
+    var form = id('res-pdf-form');
+    form.elements.datos.value = JSON.stringify({ referencia: id('f-ref').value, lineas: lineas.map(function (l) {
+      return { tipo_id: l.tipo_id, color_id: l.color_id, cantidades: l.cantidades };
+    }) });
+    form.submit();
+  });
+
   btn.addEventListener('click', function () {
     var d = armar(celdas), primera = null;
     cards.forEach(function (card) {
@@ -296,19 +320,37 @@
       return;
     }
     if (!d.lineas.length) { error('No hay nada que pedir: todas las cantidades están en cero.'); return; }
+    enviar(btn, d.lineas, { origen: 'manual', client_token: CLIENT_TOKEN }, 'No se pudo crear el lote.');
+  });
+
+  // El borrador se guarda aunque falten precios: se completan al crear el lote.
+  var guardar = id('res-guardar');
+  var guardarNuevo = id('res-guardar-nuevo');  // solo dentro de un borrador
+  guardar.addEventListener('click', function () { guardarBorrador({}); });
+  if (guardarNuevo) guardarNuevo.addEventListener('click', function () { guardarBorrador({ borrador_id: null }); });
+
+  function guardarBorrador(extra) {
+    var lineas = armar(celdas).lineas;
+    if (!lineas.length) { error('No hay nada que guardar: todas las cantidades están en cero.'); return; }
+    enviar(guardar, lineas, extra, 'No se pudo guardar el borrador.');
+  }
+
+  function enviar(boton, lineas, extra, fallo) {
     error('');
-    btn.disabled = true;
-    fetch(btn.dataset.url, {
+    function ocupado(si) { [btn, guardar, guardarNuevo].forEach(function (b) { if (b) b.disabled = si; }); }
+    ocupado(true);
+    function soltar(msg) { error(msg); ocupado(false); }
+    fetch(boton.dataset.url, {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': btn.dataset.csrf },
-      body: JSON.stringify({
-        via: btn.dataset.via, origen: 'manual', referencia: id('f-ref').value,
-        flete_por_par: flete.value.trim() || null, lineas: d.lineas, client_token: CLIENT_TOKEN }),
+      body: JSON.stringify(Object.assign({
+        via: btn.dataset.via, borrador_id: btn.dataset.borrador || null, referencia: id('f-ref').value,
+        flete_por_par: flete.value.trim() || null, lineas: lineas }, extra)),
     }).then(function (r) { return r.json(); }).then(function (r) {
       if (r.ok) window.location.href = r.url;
-      else { error(r.error || 'No se pudo crear el lote.'); btn.disabled = false; }
-    }).catch(function () { error('No hay conexión con el servidor. Revisa tu red e inténtalo de nuevo.'); btn.disabled = false; });
-  });
+      else soltar(r.error || fallo);
+    }).catch(function () { soltar('No hay conexión con el servidor. Revisa tu red e inténtalo de nuevo.'); });
+  }
 
   buscarAhora();  // también lee el texto que el navegador devuelve al volver atrás
 })();

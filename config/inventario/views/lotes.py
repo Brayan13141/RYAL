@@ -18,6 +18,7 @@ from catalog.models import TipoArticulo
 from inventario import etiquetas
 from inventario.models import (
     VIAS, Color, LecturaRepetida, Lote, MovimientoPar, Par, TallaCalzado, fmt_talla)
+from inventario.services import borradores
 from inventario.services.dinero_lote import dinero_del_lote, vendidos_del_lote
 from inventario.services.lotes import (
     LoteNoCancelable, cancelar_lote, cerrar_lote, crear_lote, flete_del_lote, leer_flete,
@@ -201,11 +202,16 @@ def alta_manual(request):
         try:
             # Atómico: si el lote falla, tampoco quedan las variantes creadas al vuelo.
             with transaction.atomic():
+                borrador = (borradores.bloquear(datos['borrador_id'])
+                            if datos.get('borrador_id') else None)
                 lineas = _lineas_desde_json(
                     datos, via, origen=origen, flete=flete_del_lote(via, flete))
                 lote = crear_lote(
                     via=via, origen=origen, lineas=lineas, usuario=request.user,
                     referencia=referencia, token_sha=sha, flete_por_par=flete)
+                if borrador is not None:
+                    borrador.lote = lote
+                    borrador.save(update_fields=['lote'])
         except ValueError as e:
             return _error(str(e))
         except IntegrityError:
