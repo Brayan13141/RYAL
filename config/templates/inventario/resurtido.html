@@ -6,7 +6,7 @@
 <div class="inv-head">
   <div>
     <h1 class="inv-title">Resurtido</h1>
-    <p class="inv-sub">Lo que conviene volver a pedir, por modelo, color y talla. Ajusta las cantidades y crea el lote; el PDF para el proveedor se descarga desde el lote.</p>
+    <p class="inv-sub">Lo que conviene volver a pedir, por modelo, color y talla MX. Cada celda trae cuántos pedir y cuántos hay. Ajusta y crea el lote; el PDF para el proveedor se descarga desde el lote.</p>
   </div>
 </div>
 
@@ -36,66 +36,133 @@
 
 {% if error %}
 <div class="inv-alert inv-alert-bad">{{ error }}</div>
-{% elif not modelos %}
+{% elif not tablas %}
 <div class="inv-panel inv-panel-pad"><p class="inv-muted mb-0">No hay nada que resurtir por esta vía: no hay ventas en las últimas 8 semanas ni pares en stock o en camino.</p></div>
 {% else %}
 
-<div id="res-error" class="inv-alert inv-alert-bad d-none" role="alert"></div>
-
-{% for m in modelos %}
-<div class="inv-panel mb-3 res-modelo" data-base="{{ m.base.pk }}">
-  <div class="inv-panel-head d-flex flex-wrap gap-2 align-items-center justify-content-between">
-    <h2 class="inv-h3 m-0">{{ m.base.nombre }}</h2>
-    <div>
-      <div class="input-group input-group-sm">
-        <span class="input-group-text">Proveedor $</span>
-        <input class="form-control res-precio" inputmode="decimal" value="{{ m.precio|default_if_none:'' }}" aria-label="Precio del proveedor de {{ m.base.nombre }}" style="max-width:7rem">
-      </div>
-      {% if m.precio is None %}<div class="small inv-muted">Sin precio anterior: escríbelo.</div>
-      {% elif m.precio_via != via %}<div class="small inv-muted">último precio: {{ m.precio_via|via_nombre }}</div>{% endif %}
-      <div class="small text-danger d-none res-precio-error">Falta el precio del proveedor.</div>
+<div class="mb-4">
+  <div class="inv-buscar">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input type="search" id="res-buscar" class="form-control" placeholder="Buscar: jordan 4 negro 27" autocomplete="off" aria-label="Buscar modelo, color o talla" aria-describedby="res-entendi">
+    <button type="button" id="res-buscar-limpiar" class="inv-buscar-x" aria-label="Borrar la búsqueda y los filtros">✕</button>
+  </div>
+  <div id="res-sugerencias" class="inv-filtros small inv-muted mt-2" hidden></div>
+  <p id="res-entendi" class="small mt-2 mb-0" aria-live="polite" hidden></p>
+  <div class="inv-filtro-linea" role="group" aria-label="Filtrar por modelo">
+    <span class="small inv-muted"><i class="bi bi-funnel"></i> Modelo</span>
+    <div class="inv-filtro-carril">
+      <button type="button" id="filtro-todos" class="inv-filtro-chip is-on" aria-pressed="true">Todos <span class="inv-filtro-n">{{ tablas|length }}</span></button>
+      {% for t in tablas %}<button type="button" class="inv-filtro-chip js-filtro" data-modelo="{{ t.base.pk }}" data-nombre="{{ t.base.nombre }}" aria-pressed="false">{{ t.base.nombre }} <span class="inv-filtro-n">{{ t.total }} par{{ t.total|pluralize:",es" }}</span></button>
+      {% endfor %}
     </div>
   </div>
-  <div class="table-responsive">
-    <table class="table table-sm table-dark align-middle mb-0">
-      <thead><tr>
-        <th>Color</th><th>Talla MX / EU</th><th class="text-end">Stock</th><th class="text-end">En camino</th>
-        <th class="text-end">Vendidos</th><th class="text-end">Por ritmo</th><th class="text-end">Pedir</th>
-      </tr></thead>
-      <tbody>
-        {% for f in m.filas %}
-        <tr class="res-fila{% if not f.sugerido %} opacity-50{% endif %}" data-color="{{ f.color.pk }}" data-talla="{{ f.talla.mx_cm|talla_num }}">
-          <td>{{ f.color.nombre }}</td>
-          <td>{{ f.talla.mx_cm|talla_num }} / {{ f.talla.eu|talla_num }}</td>
-          <td class="text-end">{{ f.en_stock }}</td>
-          <td class="text-end">{{ f.por_recibir }}</td>
-          <td class="text-end">{{ f.vendidos }}</td>
-          <td class="text-end">{{ f.por_ritmo }}</td>
-          <td class="text-end"><input type="number" min="0" max="999" step="1" class="form-control form-control-sm res-cant ms-auto" style="max-width:5rem" value="{{ f.sugerido }}" aria-label="Pedir {{ m.base.nombre }} {{ f.color.nombre }} talla {{ f.talla.mx_cm|talla_num }}"></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="inv-filtro-linea" role="group" aria-label="Filtrar por talla">
+    <span class="small inv-muted"><i class="bi bi-rulers"></i> Talla</span>
+    <div class="inv-filtro-carril">
+      <button type="button" id="talla-todas" class="inv-filtro-chip is-on" aria-pressed="true">Todas</button>
+      {% for t in tallas %}<button type="button" class="inv-filtro-chip js-talla" data-talla="{{ t.clave }}" data-nombre="{{ t.clave }}" aria-pressed="false">{{ t.clave }} <span class="inv-filtro-n">{{ t.n }} par{{ t.n|pluralize:",es" }}</span></button>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="inv-filtro-linea" role="group" aria-label="Filtrar por color">
+    <span class="small inv-muted"><i class="bi bi-palette"></i> Color</span>
+    <div class="inv-filtro-carril">
+      <button type="button" id="color-todos" class="inv-filtro-chip is-on" aria-pressed="true">Todos</button>
+      {% for c in colores %}<button type="button" class="inv-filtro-chip js-color" data-color="{{ c.clave }}" data-nombre="{{ c.nombre }}" aria-pressed="false">{{ c.nombre }} <span class="inv-filtro-n">{{ c.n }} par{{ c.n|pluralize:",es" }}</span></button>
+      {% endfor %}
+    </div>
   </div>
 </div>
-{% endfor %}
 
-<div class="inv-panel inv-panel-pad mb-4">
-  <div class="row g-3 align-items-end">
-    <div class="col-12 col-sm-6 col-lg-4">
+<div id="res-error" class="inv-alert inv-alert-bad d-none" role="alert"></div>
+
+<div class="inv-lote-cards" id="cards">
+{% for t in tablas %}
+  <section class="inv-lote-card res-modelo" data-modelo="{{ t.base.pk }}">
+    <header class="inv-lote-card-head">
+      {% if t.foto %}<img class="inv-mini" src="{{ t.foto.url }}" alt="" width="40" height="40" loading="lazy"{% if t.foto_color %} title="Foto de {{ t.foto_color.nombre }}: el modelo no tiene foto propia"{% endif %}>{% else %}<span class="inv-mini inv-muted">Sin foto</span>{% endif %}
+      <div class="flex-grow-1">
+        <div class="inv-group-name">{{ t.base.nombre }}</div>
+        <div class="small inv-muted">Pedir <span class="js-card-tot">{{ t.total }} par{{ t.total|pluralize:",es" }}</span></div>
+      </div>
+      <div class="res-proveedor">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">Prov. $</span>
+          <input class="form-control res-precio" inputmode="decimal" value="{{ t.precio|default_if_none:'' }}" aria-label="Precio del proveedor de {{ t.base.nombre }}">
+        </div>
+        {% if t.precio is None %}<div class="small inv-muted">Sin precio anterior: escríbelo.</div>
+        {% elif t.precio_via != via %}<div class="small inv-muted">último precio: {{ t.precio_via|via_nombre }}</div>{% endif %}
+        <div class="small text-danger res-precio-error" hidden>Falta el precio del proveedor.</div>
+      </div>
+    </header>
+    <div class="inv-table-wrap">
+      <table class="inv-table inv-matrix">
+        <thead>
+          <tr><th>Color</th>{% for c in t.columnas %}<th class="inv-size-head" data-talla="{{ c.clave }}">{{ c.clave }}<small>EU {{ c.eu|talla_num }}</small></th>{% endfor %}<th class="tot">Pedir</th></tr>
+        </thead>
+        <tbody>
+          {% for f in t.filas %}
+          <tr class="js-fila" data-color="{{ f.clave_color }}" data-color-id="{{ f.color.pk }}">
+            <td>{{ f.color.nombre|capfirst }}</td>
+            {% for c in f.celdas %}{% if c.f %}<td data-talla="{{ c.clave }}" data-hay="{{ c.f.en_stock }}" data-camino="{{ c.f.por_recibir }}" data-vendidos="{{ c.f.vendidos }}" data-ritmo="{{ c.f.por_ritmo }}"><span class="inv-cell res-celda"><input type="number" class="res-cant" inputmode="numeric" min="0" max="{{ max_por_talla }}" step="1" value="{{ c.f.sugerido }}" aria-label="Pedir {{ t.base.nombre }} {{ f.color.nombre }} talla {{ c.clave }}"><i>hay {{ c.f.en_stock }}</i></span></td>{% else %}<td data-talla="{{ c.clave }}"><span class="inv-cell h0">·</span></td>{% endif %}{% endfor %}
+            <td class="tot"><b class="js-fila-tot">{{ f.total }}</b></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><td>Total</td>{% for c in t.columnas %}<td data-talla="{{ c.clave }}">{{ c.n }}</td>{% endfor %}<td class="tot js-pie-tot">{{ t.total }}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="res-detalle small inv-muted" aria-live="polite">Toca una talla para ver en camino, vendidos y por ritmo.</p>
+  </section>
+{% endfor %}
+</div>
+<p id="cards-vacio" class="inv-empty-inline inv-muted" hidden><i class="bi bi-search"></i> Nada que resurtir con esos filtros.</p>
+
+<div class="inv-panel inv-panel-pad mt-4">
+  <div class="row g-3">
+    <div class="col-12 col-sm-7 col-lg-5">
       <label class="form-label" for="f-ref">Referencia</label>
       <input id="f-ref" class="form-control" maxlength="80" value="{{ referencia }}">
     </div>
-    <div class="col-12 col-sm-6 col-lg-3">
+    <div class="col-12 col-sm-5 col-lg-3">
       <label class="form-label" for="f-flete">Flete por par</label>
       <div class="input-group"><span class="input-group-text">$</span><input id="f-flete" class="form-control" inputmode="decimal" value="{{ flete }}"></div>
     </div>
-    <div class="col-12 col-lg-5 d-flex flex-wrap gap-3 align-items-center justify-content-lg-end">
-      <span><b id="res-pares">0</b> pares · costo estimado <b>$<span id="res-costo">0</span></b></span>
-      <button id="res-crear" class="btn-g" type="button" data-via="{{ via }}" data-url="{% url 'inventario:alta_manual' %}" data-csrf="{{ csrf_token }}"><i class="bi bi-box-seam"></i> Crear lote con esto</button>
-    </div>
   </div>
 </div>
-<script src="{% static 'js/inventario_resurtido.js' %}?v=20261221"></script>
+
+<div class="inv-sticky">
+  <div class="inv-sticky-count">
+    <b id="res-pares">0</b>pares · costo estimado $<span id="res-costo">0</span>
+    <div id="res-ocultos" class="small" hidden></div>
+  </div>
+  <button id="res-crear" class="btn-g" type="button" data-via="{{ via }}" data-url="{% url 'inventario:alta_manual' %}" data-csrf="{{ csrf_token }}"><i class="bi bi-box-seam"></i> Crear lote con esto</button>
+</div>
 {% endif %}
+{% endblock %}
+
+{% block inv_css %}
+{% include "inventario/_filtros_css.html" %}
+{% include "inventario/_buscador_css.html" %}
+<style>
+  .res-proveedor { flex: 0 0 150px; width: 150px; }
+  .inv-size-head small { display: block; font-family: var(--bs-body-font-family); font-size: 10.5px; font-weight: 400; color: var(--inv-mute); }
+  .res-celda { cursor: text; }
+  .res-cant { width: 44px; height: 26px; padding: 0; border: 0; border-bottom: 1px dashed #5a5a5a; background: transparent;
+    color: var(--inv-ink); text-align: center; font-family: var(--inv-display); font-size: 20px; font-weight: 700;
+    -moz-appearance: textfield; appearance: textfield; }
+  .res-cant::-webkit-inner-spin-button, .res-cant::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .res-cant:focus { outline: 0; border-bottom: 1px solid var(--inv-gold); }
+  .res-celda.h0 .res-cant { color: var(--inv-mute); }
+  .is-activa .res-celda { box-shadow: 0 0 0 1px var(--inv-gold); }
+  .res-detalle { margin: 10px 0 0; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/ryal_texto.js' %}?v=20261202"></script>
+<script src="{% static 'js/inventario_stock.js' %}?v=20261228"></script>
+<script src="{% static 'js/inventario_resurtido.js' %}?v=20261228"></script>
 {% endblock %}

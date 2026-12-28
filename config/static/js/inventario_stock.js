@@ -239,14 +239,13 @@
     return (q ? q + '&' : '') + 'precios=' + encodeURIComponent(precio);
   }
 
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { conPrecio: conPrecio, pasa: pasa, cuenta: cuenta, podar: podar, desglose: desglose, normalizar: normalizar,
-                       interpretar: interpretar, elegir: elegir, repartir: repartir,
-                       queryDeFiltros: queryDeFiltros, filtrosDeQuery: filtrosDeQuery, queryDescarga: queryDescarga,
-                       distancia: distancia, sugerir: sugerir, reemplazarPalabras: reemplazarPalabras,
-                       ampliarPosiciones: ampliarPosiciones };
-    return;
-  }
+  var api = { conPrecio: conPrecio, pasa: pasa, cuenta: cuenta, podar: podar, desglose: desglose, normalizar: normalizar,
+              interpretar: interpretar, elegir: elegir, repartir: repartir,
+              queryDeFiltros: queryDeFiltros, filtrosDeQuery: filtrosDeQuery, queryDescarga: queryDescarga,
+              distancia: distancia, sugerir: sugerir, reemplazarPalabras: reemplazarPalabras,
+              ampliarPosiciones: ampliarPosiciones };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+  window.RyalFiltros = api;  // las usa también la pantalla Resurtido
 
   function pares(n) { return n + (n === 1 ? ' par' : ' pares'); }
 

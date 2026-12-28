@@ -262,10 +262,52 @@ class ResurtidoVistaTests(LotesVistaBase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, 'Jordan 4')
         eu = format(self.t26.eu.normalize(), 'f')
-        self.assertContains(r, f'26 / {eu}')
+        self.assertContains(r, f'<small>EU {eu}</small>')
         fila = r.context['modelos'][0].filas[0]
         self.assertContains(r, f'value="{fila.sugerido}"')
         self.assertContains(r, 'Resurtido aéreo')
+
+    def test_card_como_stock_con_celda_editable_y_lo_que_hay(self):
+        self.lote_vendido()
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertContains(
+            r, f'class="inv-lote-card res-modelo" data-modelo="{self.base.pk}"', count=1)
+        self.assertContains(r, 'class="res-cant"', count=1)
+        self.assertContains(r, 'max="500"', count=1)  # el tope del alta manual
+        [t] = r.context['tablas']
+        [celda] = t['filas'][0]['celdas']
+        f = celda['f']
+        self.assertContains(r, f'<i>hay {f.en_stock}</i>')
+        self.assertContains(
+            r, f'data-hay="{f.en_stock}" data-camino="{f.por_recibir}" '
+               f'data-vendidos="{f.vendidos}" data-ritmo="{f.por_ritmo}"')
+        self.assertEqual(t['total'], f.sugerido)
+
+    def test_combinacion_sin_historia_no_es_editable(self):
+        from inventario.models import Color, TallaCalzado
+        from inventario.services.lotes import crear_lote
+        self.lote_vendido()
+        gris = Color.objects.create(nombre='Gris res')
+        self.base.colores.add(gris)
+        t27 = TallaCalzado.objects.get(mx_cm=Decimal('27'))
+        crear_lote(via='aereo', origen='manual', usuario=self.staff, referencia='G', lineas=[{
+            'tipo': self.base.variante('aereo'), 'color': gris, 'talla': t27, 'cantidad': 1,
+            'precio_proveedor': Decimal('360')}])
+        r = self.client.get(self.url + '?via=aereo')
+        [t] = r.context['tablas']
+        self.assertEqual([c['clave'] for c in t['columnas']], ['26', '27'])
+        self.assertEqual([[bool(c['f']) for c in f['celdas']] for f in t['filas']],
+                         [[False, True], [True, False]]
+                         if t['filas'][0]['color'] == gris else [[True, False], [False, True]])
+        self.assertContains(r, 'class="res-cant"', count=2)
+
+    def test_buscador_y_chips_como_stock(self):
+        self.lote_vendido()
+        r = self.client.get(self.url + '?via=aereo')
+        self.assertContains(r, 'id="res-buscar"')
+        self.assertContains(r, 'class="inv-filtro-carril"', count=3)  # la vía es un selector
+        self.assertContains(r, 'js/ryal_texto.js')
+        self.assertContains(r, 'js/inventario_stock.js')
 
     def test_precio_de_otra_via_lleva_leyenda(self):
         self.lote_vendido(via='maritimo', precio='300')
